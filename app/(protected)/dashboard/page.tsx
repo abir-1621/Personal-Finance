@@ -184,26 +184,23 @@ function AdminDashboard({
   const currentMonthLabel = formatMonth(currentMonth);
 
   const monthlyDeposits = deposits.filter((deposit) => deposit.deposit_type === "MONTHLY");
-  const monthSet = new Set<string>([currentMonth, ...monthlyDeposits.map((deposit) => deposit.deposit_month)]);
+  const monthSet = new Set<string>([currentMonth, ...deposits.map((deposit) => deposit.deposit_month)]);
   const sortedMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
 
   const monthRemainingGroups: MonthRemainingGroup[] = [];
-  const remainingRows: Array<{ month: string; monthLabel: string; member: Profile }> = [];
-
-  for (const month of sortedMonths) {
+  const monthInventory = sortedMonths.map((month) => {
+    const monthLabel = formatMonth(month);
+    const monthAllDeposits = deposits.filter((deposit) => deposit.deposit_month === month);
+    const monthMonthlyDeposits = monthlyDeposits.filter((deposit) => deposit.deposit_month === month);
     const submittedOrPendingIds = new Set(
-      monthlyDeposits
-        .filter(
-          (deposit) =>
-            deposit.deposit_month === month &&
-            (deposit.status === "APPROVED" || deposit.status === "PENDING")
-        )
+      monthMonthlyDeposits
+        .filter((deposit) => deposit.status === "APPROVED" || deposit.status === "PENDING")
         .map((deposit) => deposit.member_id)
     );
     const missingForMonth = expectedMembers.filter((member) => !submittedOrPendingIds.has(member.id));
+    const monthPendingDeposits = monthAllDeposits.filter((deposit) => deposit.status === "PENDING");
 
     if (missingForMonth.length) {
-      const monthLabel = formatMonth(month);
       monthRemainingGroups.push({
         month,
         monthLabel,
@@ -212,11 +209,21 @@ function AdminDashboard({
           amount: formatCurrency(member.assigned_shares * sharePrice, currency)
         }))
       });
-      missingForMonth.forEach((member) => {
-        remainingRows.push({ month, monthLabel, member });
-      });
     }
-  }
+
+    return {
+      month,
+      monthLabel,
+      collected: approvedTotal(monthAllDeposits),
+      pendingAmount: pendingTotal(monthAllDeposits),
+      pendingCount: monthPendingDeposits.length,
+      submittedCount: expectedMembers.length - missingForMonth.length,
+      expectedCount: expectedMembers.length,
+      missingMembers: missingForMonth
+    };
+  });
+
+  const totalRemainingSubmissions = monthRemainingGroups.reduce((total, group) => total + group.members.length, 0);
 
   const submittedExtraIncreaseIds = new Set(
     deposits
@@ -235,82 +242,118 @@ function AdminDashboard({
       amount: formatCurrency(item.required_amount, currency)
     }));
 
-  const summaries = recentMonths(6).map((month) => ({
-    month,
-    collected: approvedTotal(deposits.filter((deposit) => deposit.deposit_month === month)),
-    pending: pendingTotal(deposits.filter((deposit) => deposit.deposit_month === month))
-  }));
-
   return (
     <>
       <PageHeader
         title="Admin dashboard"
-        description="Savings totals, monthly collection health, and member contributions."
+        description="At-a-glance fund inventory, month-wise collection status, and member contributions."
         action={
-          <Link href="/admin/members" className="btn-primary">
-            Manage members
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/deposits" className="btn-secondary">
+              Review deposits
+            </Link>
+            <Link href="/admin/members" className="btn-primary">
+              Manage members
+            </Link>
+          </div>
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Group savings" value={formatCurrency(totalSavings, currency)} caption="Approved all time" icon={PiggyBank} tone="teal" />
-        <StatCard title="Expected this month" value={formatCurrency(monthlyExpected, currency)} caption={currentMonthLabel} icon={CalendarCheck} tone="blue" />
-        <StatCard title="Collected this month" value={formatCurrency(collectedThisMonth, currency)} caption="Approved deposits" icon={Banknote} tone="teal" />
+        <StatCard
+          title="This month"
+          value={`${formatCurrency(collectedThisMonth, currency)} / ${formatCurrency(monthlyExpected, currency)}`}
+          caption={`${currentMonthLabel} collected vs expected`}
+          icon={CalendarCheck}
+          tone="blue"
+        />
+        <StatCard
+          title="Pending approval"
+          value={`${pendingDeposits.length} (${formatCurrency(pendingAmount, currency)})`}
+          caption="Awaiting admin review"
+          icon={Clock3}
+          tone={pendingDeposits.length ? "amber" : "slate"}
+        />
+        <StatCard
+          title="Active inventory"
+          value={`${activeMembers.length} members · ${totalActiveShares} shares`}
+          caption={
+            totalRemainingSubmissions
+              ? `${totalRemainingSubmissions} remaining across ${monthRemainingGroups.length} month(s)`
+              : "All recorded months submitted"
+          }
+          icon={Users}
+          tone={totalRemainingSubmissions ? "amber" : "teal"}
+        />
       </div>
-      <div className="mt-8 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <section>
-          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+
+      <section className="mt-8">
+        <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-slate-950">Remaining deposits (month-wise)</h2>
-            <p className="text-xs text-slate-500">Excludes approved and pending submissions.</p>
+            <h2 className="text-lg font-semibold text-slate-950">Month-wise inventory &amp; remaining members</h2>
+            <p className="text-xs text-slate-500">
+              Collection totals and member names still remaining per month (approved and pending submissions are excluded).
+            </p>
           </div>
           <WhatsAppReminder monthGroups={monthRemainingGroups} extraRemaining={extraRemaining} />
         </div>
-        {remainingRows.length ? (
-          <RemainingMembersTable rows={remainingRows} currency={currency} sharePrice={sharePrice} />
-        ) : (
-          <EmptyState icon={CalendarCheck} title="All expected members submitted" description="Every active member with assigned shares has an approved or pending deposit for all recorded months." />
-        )}
-        </section>
-        <section>
-          <h2 className="mb-3 text-lg font-semibold text-slate-950">Group status</h2>
-          <GroupStatusTable
-            pendingDepositCount={pendingDeposits.length}
-            pendingAmount={pendingAmount}
-            remainingCount={remainingRows.length}
-            remainingMonthCount={monthRemainingGroups.length}
-            activeMemberCount={activeMembers.length}
-            totalMemberCount={members.length}
-            totalActiveShares={totalActiveShares}
-            currentMonthLabel={currentMonthLabel}
-            currency={currency}
-          />
-        </section>
-      </div>
-      <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_1.2fr]">
-        <section>
-          <h2 className="mb-3 text-lg font-semibold text-slate-950">Month-wise collection</h2>
-          <DataTable>
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-normal text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Month</th>
-                  <th className="px-4 py-3">Collected</th>
-                  <th className="px-4 py-3">Pending</th>
+        <DataTable>
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-normal text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Month</th>
+                <th className="px-4 py-3">Collected</th>
+                <th className="px-4 py-3">Pending</th>
+                <th className="px-4 py-3">Submitted</th>
+                <th className="px-4 py-3">Remaining members</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {monthInventory.map((row) => (
+                <tr key={row.month} className="align-top">
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <Link
+                      href={`/admin/deposits?month=${row.month}`}
+                      className="font-semibold text-teal-800 hover:text-teal-950 hover:underline"
+                    >
+                      {row.monthLabel}
+                    </Link>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
+                    {formatCurrency(row.collected, currency)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                    {row.pendingCount ? `${formatCurrency(row.pendingAmount, currency)} (${row.pendingCount})` : "-"}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                    {row.submittedCount} / {row.expectedCount}
+                  </td>
+                  <td className="px-4 py-3">
+                    {row.missingMembers.length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {row.missingMembers.map((member) => (
+                          <span
+                            key={`${row.month}-${member.id}`}
+                            className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900"
+                          >
+                            {member.full_name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                        All submitted
+                      </span>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {summaries.map((summary) => (
-                  <tr key={summary.month}>
-                    <td className="px-4 py-3 font-medium text-slate-900">{formatMonth(summary.month)}</td>
-                    <td className="px-4 py-3 text-slate-600">{formatCurrency(summary.collected, currency)}</td>
-                    <td className="px-4 py-3 text-slate-600">{formatCurrency(summary.pending, currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </DataTable>
-        </section>
+              ))}
+            </tbody>
+          </table>
+        </DataTable>
+      </section>
+
+      <div className="mt-8 grid gap-6 xl:grid-cols-2">
         <section>
           <h2 className="mb-3 text-lg font-semibold text-slate-950">Member-wise contribution</h2>
           <DataTable>
@@ -339,124 +382,16 @@ function AdminDashboard({
             </table>
           </DataTable>
         </section>
+        <section>
+          <h2 className="mb-3 text-lg font-semibold text-slate-950">Recent deposits</h2>
+          {deposits.length ? (
+            <DepositTable deposits={deposits.slice(0, 8)} currency={currency} nameForMember={(id) => memberNames.get(id) ?? "Unknown"} />
+          ) : (
+            <EmptyState icon={PiggyBank} title="No deposits yet" description="Deposits will appear here after members start submitting them." />
+          )}
+        </section>
       </div>
-      <section className="mt-8">
-        <h2 className="mb-3 text-lg font-semibold text-slate-950">Recent deposits</h2>
-        {deposits.length ? (
-          <DepositTable deposits={deposits.slice(0, 8)} currency={currency} nameForMember={(id) => memberNames.get(id) ?? "Unknown"} />
-        ) : (
-          <EmptyState icon={PiggyBank} title="No deposits yet" description="Deposits will appear here after members start submitting them." />
-        )}
-      </section>
     </>
-  );
-}
-
-function GroupStatusTable({
-  pendingDepositCount,
-  pendingAmount,
-  remainingCount,
-  remainingMonthCount,
-  activeMemberCount,
-  totalMemberCount,
-  totalActiveShares,
-  currentMonthLabel,
-  currency
-}: {
-  pendingDepositCount: number;
-  pendingAmount: number;
-  remainingCount: number;
-  remainingMonthCount: number;
-  activeMemberCount: number;
-  totalMemberCount: number;
-  totalActiveShares: number;
-  currentMonthLabel: string;
-  currency: string;
-}) {
-  const rows = [
-    {
-      label: "Pending deposits",
-      value: String(pendingDepositCount),
-      detail: formatCurrency(pendingAmount, currency)
-    },
-    {
-      label: "Remaining submissions",
-      value: String(remainingCount),
-      detail:
-        remainingMonthCount > 0
-          ? `Across ${remainingMonthCount} month${remainingMonthCount === 1 ? "" : "s"}`
-          : currentMonthLabel
-    },
-    {
-      label: "Active members",
-      value: String(activeMemberCount),
-      detail: `${totalMemberCount} total profiles`
-    },
-    {
-      label: "Active shares",
-      value: String(totalActiveShares),
-      detail: "Assigned to active members"
-    }
-  ];
-
-  return (
-    <DataTable>
-      <table className="min-w-full divide-y divide-slate-200 text-sm">
-        <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-normal text-slate-500">
-          <tr>
-            <th className="px-4 py-3">Metric</th>
-            <th className="px-4 py-3">Value</th>
-            <th className="px-4 py-3">Info</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.map((row) => (
-            <tr key={row.label}>
-              <td className="px-4 py-3 font-medium text-slate-900">{row.label}</td>
-              <td className="px-4 py-3 text-lg font-semibold text-slate-950">{row.value}</td>
-              <td className="px-4 py-3 text-slate-600">{row.detail}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </DataTable>
-  );
-}
-
-function RemainingMembersTable({
-  rows,
-  currency,
-  sharePrice
-}: {
-  rows: Array<{ month: string; monthLabel: string; member: Profile }>;
-  currency: string;
-  sharePrice: number;
-}) {
-  return (
-    <DataTable>
-      <table className="min-w-full divide-y divide-slate-200 text-sm">
-        <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-normal text-slate-500">
-          <tr>
-            <th className="px-4 py-3">Month</th>
-            <th className="px-4 py-3">Member</th>
-            <th className="px-4 py-3">Email</th>
-            <th className="px-4 py-3">Shares</th>
-            <th className="px-4 py-3">Expected amount</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.map(({ month, monthLabel, member }) => (
-            <tr key={`${month}-${member.id}`}>
-              <td className="whitespace-nowrap px-4 py-3 font-medium text-teal-800">{monthLabel}</td>
-              <td className="px-4 py-3 font-medium text-slate-900">{member.full_name}</td>
-              <td className="px-4 py-3 text-slate-600">{member.email}</td>
-              <td className="px-4 py-3 text-slate-600">{member.assigned_shares}</td>
-              <td className="px-4 py-3 text-slate-600">{formatCurrency(member.assigned_shares * sharePrice, currency)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </DataTable>
   );
 }
 
@@ -497,12 +432,4 @@ function DepositTable({
       </table>
     </DataTable>
   );
-}
-
-function recentMonths(count: number) {
-  const now = new Date();
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(now.getFullYear(), now.getMonth() - index, 1);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-  });
 }
