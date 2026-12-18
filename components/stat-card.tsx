@@ -19,15 +19,15 @@ const toneClasses = {
 
 export function StatCard({ title, value, caption, icon: Icon, tone = "teal" }: StatCardProps) {
   return (
-    <section className="panel p-5">
-      <div className="flex items-start justify-between gap-4">
+    <section className="panel p-3.5 sm:p-5">
+      <div className="flex items-start justify-between gap-2.5 sm:gap-4">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-500">{title}</p>
-          <p className="mt-2 break-words text-2xl font-semibold tracking-normal text-slate-950">{value}</p>
-          {caption ? <p className="mt-2 text-sm text-slate-500">{caption}</p> : null}
+          <p className="text-xs font-medium text-slate-500 sm:text-sm">{title}</p>
+          <p className="mt-1 break-words text-lg font-semibold tracking-normal text-slate-950 sm:mt-2 sm:text-2xl">{value}</p>
+          {caption ? <p className="mt-1 text-xs text-slate-500 sm:mt-2 sm:text-sm">{caption}</p> : null}
         </div>
-        <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-md", toneClasses[tone])}>
-          <Icon className="h-5 w-5" aria-hidden="true" />
+        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-md sm:h-10 sm:w-10", toneClasses[tone])}>
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
         </span>
       </div>
     </section>

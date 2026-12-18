@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Loader2, X } from "lucide-react";
 import { createExtraDepositAction } from "@/app/actions/deposits";
 import { SubmitButton } from "@/components/submit-button";
 import { formatCurrency } from "@/lib/format";
@@ -111,7 +111,14 @@ export function ExtraDepositForm({ shareIncrease, currency, returnTo = "/deposit
             onChange={handleReceiptChange}
           />
         </label>
-        {receiptMessage ? <p className="text-sm text-slate-500">{receiptMessage}</p> : null}
+        {isOptimizing ? (
+          <div className="flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Optimizing receipt image for fast upload...</span>
+          </div>
+        ) : receiptMessage ? (
+          <p className="text-sm text-slate-500">{receiptMessage}</p>
+        ) : null}
         {receiptPreview ? (
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -126,7 +133,17 @@ export function ExtraDepositForm({ shareIncrease, currency, returnTo = "/deposit
         ) : null}
       </div>
 
-      <SubmitButton pendingLabel="Submitting extra deposit">Submit pending extra deposit</SubmitButton>
+      <SubmitButton
+        pendingLabel="Submitting extra deposit"
+        pendingDescription={
+          optimizedReceipt
+            ? "Uploading your receipt photo and saving the extra catch-up deposit..."
+            : "Saving your extra catch-up deposit..."
+        }
+        disabled={isOptimizing}
+      >
+        {isOptimizing ? "Optimizing photo..." : "Submit pending extra deposit"}
+      </SubmitButton>
     </form>
   );
 

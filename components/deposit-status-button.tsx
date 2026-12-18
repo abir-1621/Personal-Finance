@@ -26,12 +26,19 @@ export function DepositStatusButton({ id, status, returnTo, icon }: DepositStatu
       return;
     }
 
-    actionLoading.setPending(loadingId, isPending, label);
+    actionLoading.setPending(
+      loadingId,
+      isPending,
+      label,
+      status === "APPROVED"
+        ? "Approving deposit and refreshing totals..."
+        : "Updating deposit status and refreshing..."
+    );
 
     return () => {
       actionLoading.setPending(loadingId, false);
     };
-  }, [actionLoading, isPending, label, loadingId]);
+  }, [actionLoading, isPending, label, loadingId, status]);
 
   function handleClick() {
     const formData = new FormData();

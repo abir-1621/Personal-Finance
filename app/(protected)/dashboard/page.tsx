@@ -192,7 +192,8 @@ function MemberDashboard({
           </Link>
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <OnTimeRankingSection entries={topOnTime} currentMemberId={profile.id} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         <StatCard title="Assigned shares" value={String(profile.assigned_shares)} caption="Managed by admin" icon={Users} tone="blue" />
         <StatCard title="Expected monthly" value={formatCurrency(expected, currency)} caption="Shares multiplied by current share price" icon={CalendarCheck} tone="teal" />
         <StatCard title="My total deposited" value={formatCurrency(ownTotal, currency)} caption="Approved deposits only" icon={PiggyBank} tone="teal" />
@@ -226,8 +227,7 @@ function MemberDashboard({
         currency={currency}
         isAdmin={false}
       />
-      <OnTimeRankingSection entries={topOnTime} currentMemberId={profile.id} />
-      <section className="mt-8">
+      <section className="mt-6 sm:mt-8">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-950">Recent deposits</h2>
           <Link href="/deposits/history" className="text-sm font-semibold text-teal-700 hover:text-teal-900">
@@ -354,7 +354,8 @@ function AdminDashboard({
         }
       />
       {showProfilePrompt ? <ProfileCompletionPrompt /> : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <OnTimeRankingSection entries={topOnTime} currentMemberId={profile.id} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard title="Group savings" value={formatCurrency(totalSavings, currency)} caption="Approved all time" icon={PiggyBank} tone="teal" />
         <StatCard
           title="This month"
@@ -457,7 +458,7 @@ function AdminDashboard({
         </DataTable>
       </section>
 
-      <div className="mt-8 grid gap-6 xl:grid-cols-2">
+      <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-2">
         <section>
           <h2 className="mb-3 text-lg font-semibold text-slate-950">Member-wise contribution</h2>
           <DataTable>
@@ -495,7 +496,6 @@ function AdminDashboard({
           )}
         </section>
       </div>
-      <OnTimeRankingSection entries={topOnTime} currentMemberId={profile.id} />
     </>
   );
 }
@@ -594,7 +594,7 @@ function GroupGoalSection({
         />
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
         <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
           <p className="text-xs font-medium text-slate-500">Saved so far</p>
           <p className="mt-0.5 text-sm font-semibold text-slate-950">{formatCurrency(savedAmount, currency)}</p>
@@ -630,13 +630,13 @@ function OnTimeRankingSection({
   currentMemberId: string;
 }) {
   return (
-    <section className="mt-8">
+    <section className="mb-6">
       <div className="mb-3">
-        <h2 className="text-lg font-semibold text-slate-950">Top 3 on-time depositors</h2>
+        <h2 className="text-base font-semibold text-slate-950 sm:text-lg">Top 3 on-time depositors</h2>
         <p className="text-xs text-slate-500">Active members who consistently deposit between the 1st and 15th of the month.</p>
       </div>
       {entries.length ? (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
           {entries.map((entry) => {
             const badge =
               entry.rank === 1
@@ -664,7 +664,7 @@ function OnTimeRankingSection({
             const isCurrentUser = entry.memberId === currentMemberId;
 
             return (
-              <div key={entry.memberId} className={`panel border p-4 ${badge.cardClass}`}>
+              <div key={entry.memberId} className={`panel border p-3.5 sm:p-4 ${badge.cardClass}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.badgeClass}`}>
                     <BadgeIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -676,8 +676,8 @@ function OnTimeRankingSection({
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-3 text-base font-semibold text-slate-950">{entry.fullName}</p>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-2.5 text-sm font-semibold text-slate-950 sm:mt-3 sm:text-base">{entry.fullName}</p>
+                <p className="mt-0.5 text-xs text-slate-600 sm:mt-1">
                   {entry.onTimeCount} of {entry.totalApprovedMonthly} month{entry.totalApprovedMonthly === 1 ? "" : "s"} on time ({ratePercent}%)
                 </p>
               </div>

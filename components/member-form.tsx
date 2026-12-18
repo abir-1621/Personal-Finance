@@ -79,7 +79,14 @@ export function MemberForm({ mode, member, settings }: MemberFormProps) {
         Expected monthly deposit at the current share price:{" "}
         <span className="font-semibold text-slate-950">{formatCurrency(expected, settings.currency)}</span>
       </div>
-      <SubmitButton pendingLabel={mode === "create" ? "Creating" : "Updating"}>
+      <SubmitButton
+        pendingLabel={mode === "create" ? "Creating member" : "Updating member"}
+        pendingDescription={
+          mode === "create"
+            ? "Setting up member account and assigned shares..."
+            : "Saving member profile and share assignment..."
+        }
+      >
         {mode === "create" ? "Create member" : "Update member"}
       </SubmitButton>
     </form>

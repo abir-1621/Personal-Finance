@@ -9,14 +9,18 @@ type SubmitButtonProps = {
   children: React.ReactNode;
   className?: string;
   pendingLabel?: string;
+  pendingDescription?: string;
   variant?: "primary" | "secondary" | "danger";
+  disabled?: boolean;
 };
 
 export function SubmitButton({
   children,
   className,
   pendingLabel = "Saving",
-  variant = "primary"
+  pendingDescription,
+  variant = "primary",
+  disabled = false
 }: SubmitButtonProps) {
   const { pending } = useFormStatus();
   const variantClass =
@@ -24,10 +28,10 @@ export function SubmitButton({
 
   return (
     <>
-      <FormPendingSync label={pendingLabel} />
-      <button type="submit" className={cn(variantClass, className)} disabled={pending}>
+      <FormPendingSync label={pendingLabel} description={pendingDescription} />
+      <button type="submit" className={cn(variantClass, className)} disabled={pending || disabled}>
         {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-        {pending ? pendingLabel : children}
+        {pending ? `${pendingLabel}...` : children}
       </button>
     </>
   );

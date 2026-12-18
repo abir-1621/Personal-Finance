@@ -129,7 +129,12 @@ export function ProfileForm({ profile, pendingRequest }: ProfileFormProps) {
         </div>
       </div>
 
-      <SubmitButton pendingLabel="Submitting for approval">Submit for admin approval</SubmitButton>
+      <SubmitButton
+        pendingLabel="Submitting profile"
+        pendingDescription="Sending your contact and nominee details for admin approval..."
+      >
+        Submit for admin approval
+      </SubmitButton>
     </form>
   );
 }

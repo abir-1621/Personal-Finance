@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useActionState } from "react";
-import { ExternalLink, ImagePlus, X } from "lucide-react";
+import { ExternalLink, ImagePlus, Loader2, X } from "lucide-react";
 import { createDepositAction, updateDepositAction } from "@/app/actions/deposits";
 import { SubmitButton } from "@/components/submit-button";
 import { formatCurrency } from "@/lib/format";
@@ -185,7 +185,14 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
             onChange={handleReceiptChange}
           />
         </label>
-        {receiptMessage ? <p className="text-sm text-slate-500">{receiptMessage}</p> : null}
+        {isOptimizing ? (
+          <div className="flex items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <span>Optimizing receipt image for fast upload...</span>
+          </div>
+        ) : receiptMessage ? (
+          <p className="text-sm text-slate-500">{receiptMessage}</p>
+        ) : null}
         {receiptPreview ? (
           <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -211,8 +218,16 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
           </label>
         ) : null}
       </div>
-      <SubmitButton pendingLabel={mode === "create" ? "Submitting" : "Updating"}>
-        {mode === "create" ? "Submit deposit" : "Update deposit"}
+      <SubmitButton
+        pendingLabel={mode === "create" ? "Submitting deposit" : "Updating deposit"}
+        pendingDescription={
+          optimizedReceipt
+            ? "Uploading your receipt photo and saving the deposit..."
+            : "Saving your deposit details..."
+        }
+        disabled={isOptimizing}
+      >
+        {isOptimizing ? "Optimizing photo..." : mode === "create" ? "Submit deposit" : "Update deposit"}
       </SubmitButton>
     </form>
   );

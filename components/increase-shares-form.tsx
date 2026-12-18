@@ -76,7 +76,11 @@ export function IncreaseSharesForm({
             </div>
           </div>
         </div>
-        <SubmitButton pendingLabel="Assigning" className="btn-primary">
+        <SubmitButton
+          pendingLabel="Assigning shares"
+          pendingDescription="Updating member shares and calculating locked catch-up deposit..."
+          className="btn-primary"
+        >
           Assign +{safeAdded || 1} share(s)
         </SubmitButton>
       </form>

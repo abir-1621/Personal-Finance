@@ -56,7 +56,12 @@ export function SettingsForm({ settings }: SettingsFormProps) {
           </p>
         </label>
       </div>
-      <SubmitButton pendingLabel="Saving">Save settings</SubmitButton>
+      <SubmitButton
+        pendingLabel="Saving settings"
+        pendingDescription="Updating share price, currency, and group goal..."
+      >
+        Save settings
+      </SubmitButton>
     </form>
   );
 }

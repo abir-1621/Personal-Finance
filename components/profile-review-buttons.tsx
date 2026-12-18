@@ -17,7 +17,12 @@ export function ProfileReviewButtons({ requestId }: { requestId: string }) {
       return;
     }
 
-    actionLoading.setPending(loadingId, isPending, "Reviewing profile update");
+    actionLoading.setPending(
+      loadingId,
+      isPending,
+      "Reviewing profile update",
+      "Updating member contact & nominee details..."
+    );
 
     return () => {
       actionLoading.setPending(loadingId, false);
