@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { getDepositById, getSettings, listAuditLogs, listDeposits, listMembers } from "@/lib/data";
 import { formatCurrency, formatDate, formatMonth } from "@/lib/format";
-import { getReceiptUrl, getReceiptUrlMap } from "@/lib/receipts";
+import { getReceiptUrlMap } from "@/lib/receipts";
 import { requireAdmin } from "@/lib/auth";
 import type { Deposit, Profile } from "@/lib/types";
 
@@ -41,8 +41,9 @@ export default async function AdminDepositsPage({ searchParams }: AdminDepositsP
   const memberNames = new Map(members.map((member) => [member.id, member.full_name]));
   const returnTo = `/admin/deposits${queryString({ month, member: memberId, status })}`;
   const depositAuditLogs = editId ? auditLogs.filter((log) => log.table_name === "deposits" && log.record_id === editId) : [];
-  const editReceiptUrl = editDeposit ? await getReceiptUrl(supabase, editDeposit.receipt_path) : null;
-  const receiptUrls = await getReceiptUrlMap(supabase, deposits);
+  const receiptTargets = editDeposit ? [editDeposit, ...deposits] : deposits;
+  const receiptUrls = await getReceiptUrlMap(supabase, receiptTargets);
+  const editReceiptUrl = editDeposit ? (receiptUrls.get(editDeposit.id) ?? null) : null;
 
   return (
     <>

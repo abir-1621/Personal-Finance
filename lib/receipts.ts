@@ -20,9 +20,31 @@ export async function getReceiptUrl(client: SupabaseClient, path: string | null)
 }
 
 export async function getReceiptUrlMap(client: SupabaseClient, deposits: Deposit[]) {
-  const entries = await Promise.all(
-    deposits.map(async (deposit) => [deposit.id, await getReceiptUrl(client, deposit.receipt_path)] as const)
-  );
+  const result = new Map<string, string | null>();
+  const withPaths = deposits.filter((deposit): deposit is Deposit & { receipt_path: string } => Boolean(deposit.receipt_path));
 
-  return new Map(entries);
+  if (!withPaths.length) {
+    return result;
+  }
+
+  const uniquePaths = Array.from(new Set(withPaths.map((deposit) => deposit.receipt_path)));
+  const { data, error } = await client.storage.from(RECEIPT_BUCKET).createSignedUrls(uniquePaths, 10 * 60);
+
+  if (error || !data) {
+    return result;
+  }
+
+  const pathToUrl = new Map<string, string | null>();
+  data.forEach((item, index) => {
+    const path = item.path ?? uniquePaths[index];
+    if (path) {
+      pathToUrl.set(path, item.signedUrl ?? null);
+    }
+  });
+
+  for (const deposit of withPaths) {
+    result.set(deposit.id, pathToUrl.get(deposit.receipt_path) ?? null);
+  }
+
+  return result;
 }

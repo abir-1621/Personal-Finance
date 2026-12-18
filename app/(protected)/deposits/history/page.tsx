@@ -22,13 +22,15 @@ export default async function DepositHistoryPage({ searchParams }: HistoryPagePr
   const year = yearParam(params.year);
   const memberId = stringParam(params.member);
   const { supabase, profile } = await requireUser();
-  const settings = await getSettings(supabase);
-  const members = profile.role === "ADMIN" ? await listMembers(supabase) : [profile];
   const filters = {
     year,
     memberId: profile.role === "ADMIN" && memberId ? memberId : undefined
   };
-  const deposits = await listDeposits(supabase, filters);
+  const [settings, members, deposits] = await Promise.all([
+    getSettings(supabase),
+    profile.role === "ADMIN" ? listMembers(supabase) : Promise.resolve([profile]),
+    listDeposits(supabase, filters)
+  ]);
   const receiptUrls = await getReceiptUrlMap(supabase, deposits);
   const nameForMember = (id: string) => members.find((member) => member.id === id)?.full_name ?? (id === profile.id ? profile.full_name : "Friend");
   const returnTo = `/deposits/history${queryString({ year, member: profile.role === "ADMIN" ? memberId : "" })}`;

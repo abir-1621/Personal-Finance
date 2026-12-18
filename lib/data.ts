@@ -143,20 +143,39 @@ export type OnTimeRankEntry = {
   onTimeRate: number;
 };
 
-export async function getTopOnTimeDepositors(deposits: Deposit[], limit = 3): Promise<OnTimeRankEntry[]> {
+export type ActiveMemberSummary = {
+  id: string;
+  full_name: string;
+  assigned_shares: number;
+};
+
+export async function listActiveMemberSummaries(): Promise<ActiveMemberSummary[]> {
   const admin = createServiceRoleClient();
   const { data, error } = await admin
     .from("profiles")
-    .select("id,full_name")
-    .eq("is_active", true)
-    .gt("assigned_shares", 0);
+    .select("id,full_name,assigned_shares")
+    .eq("is_active", true);
 
   if (error || !data) {
     return [];
   }
 
+  return data.map((row) => ({
+    id: String(row.id),
+    full_name: String(row.full_name),
+    assigned_shares: toNumber(row.assigned_shares)
+  }));
+}
+
+export function computeTopOnTimeDepositors(
+  deposits: Deposit[],
+  activeMembers: ActiveMemberSummary[],
+  limit = 3
+): OnTimeRankEntry[] {
   const activeNames = new Map<string, string>(
-    data.map((row) => [String(row.id), String(row.full_name)])
+    activeMembers
+      .filter((member) => member.assigned_shares > 0)
+      .map((member) => [member.id, member.full_name])
   );
 
   const stats = new Map<
@@ -228,18 +247,14 @@ export async function getTopOnTimeDepositors(deposits: Deposit[], limit = 3): Pr
     }));
 }
 
+export async function getTopOnTimeDepositors(deposits: Deposit[], limit = 3): Promise<OnTimeRankEntry[]> {
+  const activeMembers = await listActiveMemberSummaries();
+  return computeTopOnTimeDepositors(deposits, activeMembers, limit);
+}
+
 export async function getTotalActiveShares(): Promise<number> {
-  const admin = createServiceRoleClient();
-  const { data, error } = await admin
-    .from("profiles")
-    .select("assigned_shares")
-    .eq("is_active", true);
-
-  if (error || !data) {
-    return 0;
-  }
-
-  return data.reduce((total, row) => total + toNumber(row.assigned_shares), 0);
+  const activeMembers = await listActiveMemberSummaries();
+  return activeMembers.reduce((total, member) => total + member.assigned_shares, 0);
 }
 
 export function expectedMonthlyDeposit(profile: Pick<Profile, "assigned_shares">, settings: Setting) {

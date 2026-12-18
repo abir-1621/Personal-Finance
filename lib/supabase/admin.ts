@@ -1,6 +1,8 @@
 import "server-only";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+let cachedAdminClient: SupabaseClient | null = null;
 
 function requireAdminEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,12 +16,18 @@ function requireAdminEnv() {
 }
 
 export function createServiceRoleClient() {
+  if (cachedAdminClient) {
+    return cachedAdminClient;
+  }
+
   const { url, serviceRoleKey } = requireAdminEnv();
 
-  return createClient(url, serviceRoleKey, {
+  cachedAdminClient = createClient(url, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false
     }
   });
+
+  return cachedAdminClient;
 }

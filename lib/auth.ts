@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
@@ -6,7 +7,7 @@ type RequireUserOptions = {
   allowPasswordChange?: boolean;
 };
 
-export async function getCurrentProfile() {
+export const getCurrentProfile = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user }
@@ -23,7 +24,7 @@ export async function getCurrentProfile() {
     .maybeSingle();
 
   return { supabase, user, profile: profile as Profile | null };
-}
+});
 
 export async function requireUser(options: RequireUserOptions = {}) {
   const { supabase, user, profile } = await getCurrentProfile();

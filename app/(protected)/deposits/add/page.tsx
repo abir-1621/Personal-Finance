@@ -17,12 +17,12 @@ export default async function AddDepositPage({ searchParams }: AddDepositPagePro
   const params = (await searchParams) ?? {};
   const editId = stringParam(params.edit);
   const { supabase, profile } = await requireUser();
-  const [settings, shareIncreases, ownDeposits] = await Promise.all([
+  const [settings, shareIncreases, ownDeposits, allMembers] = await Promise.all([
     getSettings(supabase),
     listShareIncreases(supabase, { memberId: profile.id, status: "AWAITING_DEPOSIT" }),
-    listDeposits(supabase, { memberId: profile.id })
+    listDeposits(supabase, { memberId: profile.id }),
+    profile.role === "ADMIN" ? listMembers(supabase) : Promise.resolve([profile])
   ]);
-  const allMembers = profile.role === "ADMIN" ? await listMembers(supabase) : [profile];
   const activeMembers = allMembers.filter((member) => member.is_active);
   const activeExtraDepositByIncrease = new Map(
     ownDeposits

@@ -8,10 +8,10 @@ import { StatusBadge } from "@/components/status-badge";
 import { WhatsAppReminder, type ExtraRemainingItem, type MonthRemainingGroup } from "@/components/whatsapp-reminder";
 import {
   approvedTotal,
+  computeTopOnTimeDepositors,
   getSettings,
-  getTopOnTimeDepositors,
-  getTotalActiveShares,
   isProfileComplete,
+  listActiveMemberSummaries,
   listDeposits,
   listMembers,
   listProfileUpdateRequests,
@@ -26,19 +26,25 @@ import { monthNow } from "@/lib/utils";
 
 export default async function DashboardPage() {
   const { supabase, profile } = await requireUser();
-  const [settings, deposits] = await Promise.all([getSettings(supabase), listDeposits(supabase)]);
-  const [topOnTime, totalActiveShares, ownProfileRequests] = await Promise.all([
-    getTopOnTimeDepositors(deposits, 3),
-    getTotalActiveShares(),
-    listProfileUpdateRequests(supabase, { memberId: profile.id, status: "PENDING" })
-  ]);
-  const showProfilePrompt = !isProfileComplete(profile) && ownProfileRequests.length === 0;
 
   if (profile.role === "ADMIN") {
-    const [members, awaitingIncreases] = await Promise.all([
+    const [settings, deposits, members, awaitingIncreases, ownProfileRequests] = await Promise.all([
+      getSettings(supabase),
+      listDeposits(supabase),
       listMembers(supabase),
-      listShareIncreases(supabase, { status: "AWAITING_DEPOSIT" })
+      listShareIncreases(supabase, { status: "AWAITING_DEPOSIT" }),
+      listProfileUpdateRequests(supabase, { memberId: profile.id, status: "PENDING" })
     ]);
+    const showProfilePrompt = !isProfileComplete(profile) && ownProfileRequests.length === 0;
+    const activeSummaries = members
+      .filter((member) => member.is_active)
+      .map((member) => ({
+        id: member.id,
+        full_name: member.full_name,
+        assigned_shares: member.assigned_shares
+      }));
+    const topOnTime = computeTopOnTimeDepositors(deposits, activeSummaries, 3);
+
     return (
       <AdminDashboard
         profile={profile}
@@ -54,10 +60,16 @@ export default async function DashboardPage() {
     );
   }
 
-  const awaitingIncreases = await listShareIncreases(supabase, {
-    memberId: profile.id,
-    status: "AWAITING_DEPOSIT"
-  });
+  const [settings, deposits, activeSummaries, awaitingIncreases, ownProfileRequests] = await Promise.all([
+    getSettings(supabase),
+    listDeposits(supabase),
+    listActiveMemberSummaries(),
+    listShareIncreases(supabase, { memberId: profile.id, status: "AWAITING_DEPOSIT" }),
+    listProfileUpdateRequests(supabase, { memberId: profile.id, status: "PENDING" })
+  ]);
+  const showProfilePrompt = !isProfileComplete(profile) && ownProfileRequests.length === 0;
+  const topOnTime = computeTopOnTimeDepositors(deposits, activeSummaries, 3);
+  const totalActiveShares = activeSummaries.reduce((total, member) => total + member.assigned_shares, 0);
   const activeExtraIds = new Set(
     deposits
       .filter((deposit) => deposit.member_id === profile.id && deposit.share_increase_id && (deposit.status === "PENDING" || deposit.status === "APPROVED"))
