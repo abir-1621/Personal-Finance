@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, X } from "lucide-react";
 import { reviewProfileUpdateAction } from "@/app/actions/profile";
 import { useActionLoading } from "@/components/action-loading-provider";
+import { useToast } from "@/components/toast-provider";
 
 export function ProfileReviewButtons({ requestId }: { requestId: string }) {
   const router = useRouter();
   const actionLoading = useActionLoading();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
   const loadingId = useId();
 
@@ -35,8 +37,13 @@ export function ProfileReviewButtons({ requestId }: { requestId: string }) {
     formData.set("status", status);
 
     startTransition(async () => {
-      await reviewProfileUpdateAction(formData);
-      router.refresh();
+      try {
+        await reviewProfileUpdateAction(formData);
+        toast?.success(status === "APPROVED" ? "Profile & nominee approved." : "Profile update rejected.");
+        router.refresh();
+      } catch (error) {
+        toast?.error(error instanceof Error ? error.message : "Unable to review profile request.");
+      }
     });
   }
 

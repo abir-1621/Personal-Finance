@@ -70,7 +70,7 @@ export default async function AdminMembersPage() {
                     <p className="text-xs text-slate-600">
                       <strong>Nominee:</strong> {req.nominee_name}
                       {req.nominee_relation ? ` (${req.nominee_relation})` : ""} · <strong>Phone:</strong>{" "}
-                      {req.nominee_phone} · <strong>NID:</strong> {req.nominee_nid}
+                      {req.nominee_phone} · <strong>NID:</strong> {req.nominee_nid ?? "-"}
                     </p>
                   </div>
                   <ProfileReviewButtons requestId={req.id} />

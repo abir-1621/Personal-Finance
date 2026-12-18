@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { ExternalLink, ImagePlus, Loader2, X } from "lucide-react";
 import { createDepositAction, updateDepositAction } from "@/app/actions/deposits";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import { formatCurrency } from "@/lib/format";
 import { formatBytes, optimizeReceiptImage } from "@/lib/receipt-client";
 import { RECEIPT_ACCEPT } from "@/lib/receipts";
@@ -36,6 +37,7 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
 
     return actionToUse(previousState, formData);
   }, {});
+  useActionToast(state);
   const initialMemberId = deposit?.member_id ?? currentProfile.id;
   const [selectedMemberId, setSelectedMemberId] = useState(initialMemberId);
   const selectedMember = useMemo(

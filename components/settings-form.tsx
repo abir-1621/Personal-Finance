@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { updateSettingsAction } from "@/app/actions/settings";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import type { Setting } from "@/lib/types";
 
 type SettingsFormProps = {
@@ -11,6 +12,7 @@ type SettingsFormProps = {
 
 export function SettingsForm({ settings }: SettingsFormProps) {
   const [state, action] = useActionState(updateSettingsAction, {});
+  useActionToast(state);
 
   return (
     <form action={action} className="space-y-4">

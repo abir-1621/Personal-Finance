@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { increaseMemberSharesAction } from "@/app/actions/members";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import { formatCurrency } from "@/lib/format";
 import type { Profile, ShareIncrease } from "@/lib/types";
 
@@ -20,6 +21,7 @@ export function IncreaseSharesForm({
   awaitingIncreases
 }: IncreaseSharesFormProps) {
   const [state, action] = useActionState(increaseMemberSharesAction, {});
+  useActionToast(state);
   const [addedShares, setAddedShares] = useState(1);
   const safeAdded = Number.isFinite(addedShares) && addedShares > 0 ? Math.floor(addedShares) : 0;
   const requiredAmount = safeAdded * perShareBaseline;

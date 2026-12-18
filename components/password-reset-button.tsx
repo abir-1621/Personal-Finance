@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { KeyRound } from "lucide-react";
 import { sendMemberPasswordResetAction } from "@/app/actions/members";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import type { Profile } from "@/lib/types";
 
 type PasswordResetButtonProps = {
@@ -12,6 +13,7 @@ type PasswordResetButtonProps = {
 
 export function PasswordResetButton({ member }: PasswordResetButtonProps) {
   const [state, action] = useActionState(sendMemberPasswordResetAction, {});
+  useActionToast(state);
 
   return (
     <form
@@ -38,7 +40,11 @@ export function PasswordResetButton({ member }: PasswordResetButtonProps) {
           {state.success}
         </div>
       ) : null}
-      <SubmitButton variant="secondary" pendingLabel="Sending">
+      <SubmitButton
+        variant="secondary"
+        pendingLabel="Sending reset link"
+        pendingDescription={`Sending password recovery email to ${member.email}...`}
+      >
         <KeyRound className="h-4 w-4" aria-hidden="true" />
         Send reset link
       </SubmitButton>

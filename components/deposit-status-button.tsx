@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, X } from "lucide-react";
 import { setDepositStatusAction } from "@/app/actions/deposits";
 import { useActionLoading } from "@/components/action-loading-provider";
+import { useToast } from "@/components/toast-provider";
 
 type DepositStatusButtonProps = {
   id: string;
@@ -16,6 +17,7 @@ type DepositStatusButtonProps = {
 export function DepositStatusButton({ id, status, returnTo, icon }: DepositStatusButtonProps) {
   const router = useRouter();
   const actionLoading = useActionLoading();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
   const loadingId = useId();
   const label = status === "APPROVED" ? "Approving deposit" : "Rejecting deposit";
@@ -48,8 +50,13 @@ export function DepositStatusButton({ id, status, returnTo, icon }: DepositStatu
     formData.set("no_redirect", "1");
 
     startTransition(async () => {
-      await setDepositStatusAction(formData);
-      router.refresh();
+      try {
+        await setDepositStatusAction(formData);
+        toast?.success(status === "APPROVED" ? "Deposit approved." : "Deposit rejected.");
+        router.refresh();
+      } catch (error) {
+        toast?.error(error instanceof Error ? error.message : "Unable to update deposit status.");
+      }
     });
   }
 

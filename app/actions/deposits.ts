@@ -121,7 +121,7 @@ export async function createDepositAction(
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
 
-    redirect(values.return_to ?? "/deposits/history");
+    redirect(appendNotice(values.return_to ?? "/deposits/history", "deposit_created"));
   } catch (error) {
     return { error: actionError(error) };
   }
@@ -213,7 +213,7 @@ export async function createExtraDepositAction(
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
 
-    redirect(values.return_to ?? "/deposits/history");
+    redirect(appendNotice(values.return_to ?? "/deposits/history", "extra_deposit_created"));
   } catch (error) {
     return { error: actionError(error) };
   }
@@ -353,7 +353,7 @@ export async function updateDepositAction(
     revalidatePath("/deposits/history");
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
-    redirect(values.return_to ?? (isAdmin ? "/admin/deposits" : "/deposits/history"));
+    redirect(appendNotice(values.return_to ?? (isAdmin ? "/admin/deposits" : "/deposits/history"), "deposit_updated"));
   } catch (error) {
     return { error: actionError(error) };
   }
@@ -466,10 +466,15 @@ export async function deleteDepositAction(formData: FormData) {
     revalidatePath("/deposits/history");
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
-    redirect(returnTo);
+    redirect(appendNotice(returnTo, "deposit_deleted"));
   } catch (error) {
     throw new Error(actionError(error));
   }
+}
+
+function appendNotice(path: string, notice: string) {
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}notice=${encodeURIComponent(notice)}`;
 }
 
 async function loadMember(admin: ReturnType<typeof createServiceRoleClient>, memberId: string): Promise<Profile> {

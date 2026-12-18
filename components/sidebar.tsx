@@ -66,6 +66,7 @@ export function Sidebar({ role, collapsed = false }: SidebarProps) {
               <Link
                 key={link.href}
                 href={link.href}
+                prefetch={false}
                 className={cn(
                   "flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-950",
                   active && "bg-teal-50 text-teal-800"

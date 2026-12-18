@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ActionLoadingProvider } from "@/components/action-loading-provider";
+import { ToastProvider } from "@/components/toast-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +16,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <ActionLoadingProvider>{children}</ActionLoadingProvider>
+        <ToastProvider>
+          <ActionLoadingProvider>{children}</ActionLoadingProvider>
+        </ToastProvider>
       </body>
     </html>
   );

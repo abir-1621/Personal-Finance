@@ -11,10 +11,10 @@ import type { ActionState } from "@/lib/types";
 
 const profileRequestSchema = z.object({
   phone: z.string().min(6, "Enter a valid phone number.").max(30),
-  address: z.string().min(5, "Enter your full address.").max(300),
+  address: z.string().min(3, "Enter your address.").max(300),
   nominee_name: z.string().min(2, "Enter nominee full name.").max(120),
   nominee_phone: z.string().min(6, "Enter a valid nominee phone number.").max(30),
-  nominee_nid: z.string().min(4, "Enter nominee NID or ID number.").max(60),
+  nominee_nid: z.string().max(60).optional(),
   nominee_relation: z.string().max(60).optional()
 });
 
@@ -34,11 +34,55 @@ export async function requestProfileUpdateAction(
       address: textValue(formData, "address"),
       nominee_name: textValue(formData, "nominee_name"),
       nominee_phone: textValue(formData, "nominee_phone"),
-      nominee_nid: textValue(formData, "nominee_nid"),
+      nominee_nid: textValue(formData, "nominee_nid") || undefined,
       nominee_relation: textValue(formData, "nominee_relation") || undefined
     });
 
     const admin = createServiceRoleClient();
+
+    if (actor.role === "ADMIN") {
+      const now = new Date().toISOString();
+      const profileUpdates = {
+        phone: values.phone,
+        address: values.address,
+        nominee_name: values.nominee_name,
+        nominee_phone: values.nominee_phone,
+        nominee_nid: values.nominee_nid ?? null,
+        nominee_relation: values.nominee_relation ?? null,
+        updated_at: now
+      };
+
+      const { error: updateError } = await admin
+        .from("profiles")
+        .update(profileUpdates)
+        .eq("id", actor.id);
+
+      if (updateError) {
+        return { error: updateError.message };
+      }
+
+      await writeAuditLog({
+        action: "UPDATE_OWN_PROFILE",
+        tableName: "profiles",
+        recordId: actor.id,
+        oldValue: {
+          phone: actor.phone,
+          address: actor.address,
+          nominee_name: actor.nominee_name,
+          nominee_phone: actor.nominee_phone,
+          nominee_nid: actor.nominee_nid,
+          nominee_relation: actor.nominee_relation
+        },
+        newValue: profileUpdates,
+        performedBy: actor.id
+      });
+
+      revalidatePath("/profile");
+      revalidatePath("/dashboard");
+      revalidatePath("/admin/members");
+      return { success: "Profile & nominee details saved." };
+    }
+
     const { data: existingPending } = await admin
       .from("profile_update_requests")
       .select("*")
@@ -52,7 +96,7 @@ export async function requestProfileUpdateAction(
       address: values.address,
       nominee_name: values.nominee_name,
       nominee_phone: values.nominee_phone,
-      nominee_nid: values.nominee_nid,
+      nominee_nid: values.nominee_nid ?? null,
       nominee_relation: values.nominee_relation ?? null,
       status: "PENDING" as const
     };

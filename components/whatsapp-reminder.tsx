@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Check, Clipboard, MessageCircle } from "lucide-react";
+import { useToast } from "@/components/toast-provider";
 import { cn } from "@/lib/utils";
 
 export type MonthRemainingGroup = {
@@ -25,6 +26,7 @@ type WhatsAppReminderProps = {
 };
 
 export function WhatsAppReminder({ monthGroups, extraRemaining = [] }: WhatsAppReminderProps) {
+  const toast = useToast();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const message = useMemo(
     () => buildReminderMessage(monthGroups, extraRemaining),
@@ -69,8 +71,10 @@ export function WhatsAppReminder({ monthGroups, extraRemaining = [] }: WhatsAppR
     try {
       await navigator.clipboard.writeText(message);
       setCopyState("copied");
+      toast?.success("WhatsApp reminder copied to clipboard.");
     } catch {
       setCopyState("failed");
+      toast?.error("Copy blocked by browser. Use Open WhatsApp instead.");
     }
 
     window.setTimeout(() => setCopyState("idle"), 2200);

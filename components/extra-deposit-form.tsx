@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { createExtraDepositAction } from "@/app/actions/deposits";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import { formatCurrency } from "@/lib/format";
 import { formatBytes, optimizeReceiptImage } from "@/lib/receipt-client";
 import { RECEIPT_ACCEPT } from "@/lib/receipts";
@@ -31,6 +32,7 @@ export function ExtraDepositForm({ shareIncrease, currency, returnTo = "/deposit
 
     return createExtraDepositAction(previousState, formData);
   }, {});
+  useActionToast(state);
 
   useEffect(() => {
     return () => {

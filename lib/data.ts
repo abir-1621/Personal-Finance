@@ -273,13 +273,12 @@ export function pendingTotal(deposits: Deposit[]) {
     .reduce((total, deposit) => total + deposit.amount, 0);
 }
 
-export function isProfileComplete(profile: Pick<Profile, "phone" | "address" | "nominee_name" | "nominee_phone" | "nominee_nid">) {
+export function isProfileComplete(profile: Pick<Profile, "phone" | "address" | "nominee_name" | "nominee_phone">) {
   return Boolean(
     profile.phone?.trim() &&
       profile.address?.trim() &&
       profile.nominee_name?.trim() &&
-      profile.nominee_phone?.trim() &&
-      profile.nominee_nid?.trim()
+      profile.nominee_phone?.trim()
   );
 }
 
@@ -340,7 +339,7 @@ export function normalizeProfileUpdateRequest(row: Record<string, unknown>): Pro
     address: String(row.address),
     nominee_name: String(row.nominee_name),
     nominee_phone: String(row.nominee_phone),
-    nominee_nid: String(row.nominee_nid),
+    nominee_nid: row.nominee_nid ? String(row.nominee_nid) : null,
     nominee_relation: row.nominee_relation ? String(row.nominee_relation) : null,
     status,
     reviewed_by: row.reviewed_by ? String(row.reviewed_by) : null,

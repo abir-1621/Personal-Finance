@@ -70,6 +70,7 @@ export function AppLayout({ profile, children }: AppLayoutProps) {
                 <Link
                   key={link.href}
                   href={link.href}
+                  prefetch={false}
                   className="shrink-0 rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700"
                 >
                   {link.label}

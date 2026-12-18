@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { createMemberAction, updateMemberAction } from "@/app/actions/members";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import { formatCurrency } from "@/lib/format";
 import type { Profile, Setting } from "@/lib/types";
 
@@ -15,6 +16,7 @@ type MemberFormProps = {
 export function MemberForm({ mode, member, settings }: MemberFormProps) {
   const actionToUse = mode === "create" ? createMemberAction : updateMemberAction;
   const [state, action] = useActionState(actionToUse, {});
+  useActionToast(state);
   const assignedShares = member?.assigned_shares ?? 0;
   const expected = assignedShares * settings.share_price;
 

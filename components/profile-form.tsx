@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { requestProfileUpdateAction } from "@/app/actions/profile";
 import { SubmitButton } from "@/components/submit-button";
+import { useActionToast } from "@/components/toast-provider";
 import type { Profile, ProfileUpdateRequest } from "@/lib/types";
 
 type ProfileFormProps = {
@@ -13,6 +14,7 @@ type ProfileFormProps = {
 
 export function ProfileForm({ profile, pendingRequest }: ProfileFormProps) {
   const [state, action] = useActionState(requestProfileUpdateAction, {});
+  useActionToast(state);
   const source = pendingRequest ?? profile;
 
   return (
@@ -23,8 +25,10 @@ export function ProfileForm({ profile, pendingRequest }: ProfileFormProps) {
           <p className="font-semibold">Nominee &amp; Emergency Contact Policy</p>
           <p className="mt-1 text-xs text-blue-800">
             The emergency contact you provide below acts as the <strong>nominee for your deposits</strong>. If anything
-            unforeseen happens, your accumulated deposit money will be returned to this nominee. Any submission or update
-            requires admin approval before taking effect.
+            unforeseen happens, your accumulated deposit money will be returned to this nominee.
+            {profile.role === "ADMIN"
+              ? " Admin profile updates are saved directly."
+              : " Any submission or update requires admin approval before taking effect."}
           </p>
         </div>
       </div>
@@ -108,13 +112,12 @@ export function ProfileForm({ profile, pendingRequest }: ProfileFormProps) {
             />
           </label>
           <label className="space-y-2">
-            <span className="form-label">Nominee NID / ID number</span>
+            <span className="form-label">Nominee NID / ID number (optional)</span>
             <input
               className="form-input"
               name="nominee_nid"
               defaultValue={source.nominee_nid ?? ""}
-              placeholder="National ID number"
-              required
+              placeholder="National ID number (optional)"
             />
           </label>
           <label className="space-y-2">
@@ -130,10 +133,14 @@ export function ProfileForm({ profile, pendingRequest }: ProfileFormProps) {
       </div>
 
       <SubmitButton
-        pendingLabel="Submitting profile"
-        pendingDescription="Sending your contact and nominee details for admin approval..."
+        pendingLabel={profile.role === "ADMIN" ? "Saving profile" : "Submitting profile"}
+        pendingDescription={
+          profile.role === "ADMIN"
+            ? "Saving your contact and nominee details..."
+            : "Sending your contact and nominee details for admin approval..."
+        }
       >
-        Submit for admin approval
+        {profile.role === "ADMIN" ? "Save profile" : "Submit for admin approval"}
       </SubmitButton>
     </form>
   );

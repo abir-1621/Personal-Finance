@@ -33,7 +33,7 @@ export type ProfileUpdateRequest = {
   address: string;
   nominee_name: string;
   nominee_phone: string;
-  nominee_nid: string;
+  nominee_nid: string | null;
   nominee_relation: string | null;
   status: ProfileUpdateStatus;
   reviewed_by: string | null;
