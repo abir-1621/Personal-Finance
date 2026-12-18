@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_SETTINGS } from "@/lib/constants";
-import type { AuditLog, Deposit, DepositStatus, DepositType, Profile, Setting, ShareIncrease, ShareIncreaseStatus } from "@/lib/types";
+import { createServiceRoleClient } from "@/lib/supabase/admin";
+import type { AuditLog, Deposit, DepositStatus, DepositType, Profile, ProfileUpdateRequest, ProfileUpdateStatus, Setting, ShareIncrease, ShareIncreaseStatus } from "@/lib/types";
 import { monthNow, toNumber } from "@/lib/utils";
 
 type DbClient = SupabaseClient;
@@ -133,6 +134,114 @@ export async function listAuditLogs(client: DbClient, limit = 100): Promise<Audi
   return (data ?? []).map((row) => normalizeAuditLog(row as Record<string, unknown>));
 }
 
+export type OnTimeRankEntry = {
+  rank: number;
+  memberId: string;
+  fullName: string;
+  onTimeCount: number;
+  totalApprovedMonthly: number;
+  onTimeRate: number;
+};
+
+export async function getTopOnTimeDepositors(deposits: Deposit[], limit = 3): Promise<OnTimeRankEntry[]> {
+  const admin = createServiceRoleClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .select("id,full_name")
+    .eq("is_active", true)
+    .gt("assigned_shares", 0);
+
+  if (error || !data) {
+    return [];
+  }
+
+  const activeNames = new Map<string, string>(
+    data.map((row) => [String(row.id), String(row.full_name)])
+  );
+
+  const stats = new Map<
+    string,
+    { fullName: string; onTimeCount: number; totalApprovedMonthly: number; daySum: number }
+  >();
+
+  for (const deposit of deposits) {
+    if (deposit.status !== "APPROVED" || deposit.deposit_type !== "MONTHLY") {
+      continue;
+    }
+
+    const fullName = activeNames.get(deposit.member_id);
+
+    if (!fullName) {
+      continue;
+    }
+
+    const entry = stats.get(deposit.member_id) ?? {
+      fullName,
+      onTimeCount: 0,
+      totalApprovedMonthly: 0,
+      daySum: 0
+    };
+
+    entry.totalApprovedMonthly += 1;
+
+    const depositDateMonth = deposit.deposit_date.slice(0, 7);
+    const depositDay = Number(deposit.deposit_date.slice(8, 10));
+    entry.daySum += Number.isFinite(depositDay) ? depositDay : 31;
+
+    if (depositDateMonth === deposit.deposit_month && depositDay >= 1 && depositDay <= 15) {
+      entry.onTimeCount += 1;
+    }
+
+    stats.set(deposit.member_id, entry);
+  }
+
+  return Array.from(stats.entries())
+    .filter(([, entry]) => entry.onTimeCount > 0)
+    .map(([memberId, entry]) => ({
+      memberId,
+      fullName: entry.fullName,
+      onTimeCount: entry.onTimeCount,
+      totalApprovedMonthly: entry.totalApprovedMonthly,
+      onTimeRate: entry.onTimeCount / entry.totalApprovedMonthly,
+      avgDay: entry.daySum / entry.totalApprovedMonthly
+    }))
+    .sort((a, b) => {
+      if (b.onTimeRate !== a.onTimeRate) {
+        return b.onTimeRate - a.onTimeRate;
+      }
+      if (b.onTimeCount !== a.onTimeCount) {
+        return b.onTimeCount - a.onTimeCount;
+      }
+      if (a.avgDay !== b.avgDay) {
+        return a.avgDay - b.avgDay;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    })
+    .slice(0, limit)
+    .map((entry, index) => ({
+      rank: index + 1,
+      memberId: entry.memberId,
+      fullName: entry.fullName,
+      onTimeCount: entry.onTimeCount,
+      totalApprovedMonthly: entry.totalApprovedMonthly,
+      onTimeRate: entry.onTimeRate
+    }));
+}
+
+export async function getTotalActiveShares(): Promise<number> {
+  const admin = createServiceRoleClient();
+  const { data, error } = await admin
+    .from("profiles")
+    .select("assigned_shares")
+    .eq("is_active", true);
+
+  if (error || !data) {
+    return 0;
+  }
+
+  return data.reduce((total, row) => total + toNumber(row.assigned_shares), 0);
+}
+
 export function expectedMonthlyDeposit(profile: Pick<Profile, "assigned_shares">, settings: Setting) {
   return profile.assigned_shares * settings.share_price;
 }
@@ -149,6 +258,42 @@ export function pendingTotal(deposits: Deposit[]) {
     .reduce((total, deposit) => total + deposit.amount, 0);
 }
 
+export function isProfileComplete(profile: Pick<Profile, "phone" | "address" | "nominee_name" | "nominee_phone" | "nominee_nid">) {
+  return Boolean(
+    profile.phone?.trim() &&
+      profile.address?.trim() &&
+      profile.nominee_name?.trim() &&
+      profile.nominee_phone?.trim() &&
+      profile.nominee_nid?.trim()
+  );
+}
+
+export async function listProfileUpdateRequests(
+  client: DbClient,
+  filters: { memberId?: string; status?: ProfileUpdateStatus } = {}
+): Promise<ProfileUpdateRequest[]> {
+  let query = client
+    .from("profile_update_requests")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (filters.memberId) {
+    query = query.eq("member_id", filters.memberId);
+  }
+
+  if (filters.status) {
+    query = query.eq("status", filters.status);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).map((row) => normalizeProfileUpdateRequest(row as Record<string, unknown>));
+}
+
 export function normalizeProfile(row: Record<string, unknown>): Profile {
   return {
     id: String(row.id),
@@ -158,6 +303,33 @@ export function normalizeProfile(row: Record<string, unknown>): Profile {
     assigned_shares: toNumber(row.assigned_shares),
     is_active: Boolean(row.is_active),
     must_change_password: Boolean(row.must_change_password),
+    phone: row.phone ? String(row.phone) : null,
+    address: row.address ? String(row.address) : null,
+    nominee_name: row.nominee_name ? String(row.nominee_name) : null,
+    nominee_phone: row.nominee_phone ? String(row.nominee_phone) : null,
+    nominee_nid: row.nominee_nid ? String(row.nominee_nid) : null,
+    nominee_relation: row.nominee_relation ? String(row.nominee_relation) : null,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at)
+  };
+}
+
+export function normalizeProfileUpdateRequest(row: Record<string, unknown>): ProfileUpdateRequest {
+  const status: ProfileUpdateStatus =
+    row.status === "APPROVED" || row.status === "REJECTED" ? row.status : "PENDING";
+
+  return {
+    id: String(row.id),
+    member_id: String(row.member_id),
+    phone: String(row.phone),
+    address: String(row.address),
+    nominee_name: String(row.nominee_name),
+    nominee_phone: String(row.nominee_phone),
+    nominee_nid: String(row.nominee_nid),
+    nominee_relation: row.nominee_relation ? String(row.nominee_relation) : null,
+    status,
+    reviewed_by: row.reviewed_by ? String(row.reviewed_by) : null,
+    reviewed_at: row.reviewed_at ? String(row.reviewed_at) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at)
   };
@@ -168,6 +340,7 @@ export function normalizeSetting(row: Record<string, unknown>): Setting {
     id: String(row.id),
     share_price: toNumber(row.share_price),
     currency: String(row.currency),
+    goal_amount: toNumber(row.goal_amount),
     updated_by: row.updated_by ? String(row.updated_by) : null,
     updated_at: String(row.updated_at)
   };

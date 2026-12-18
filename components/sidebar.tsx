@@ -11,6 +11,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  UserCircle,
   Users
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
@@ -25,7 +26,8 @@ type SidebarProps = {
 const baseLinks = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/deposits/add", label: "Add deposit", icon: PlusCircle },
-  { href: "/deposits/history", label: "History", icon: History }
+  { href: "/deposits/history", label: "History", icon: History },
+  { href: "/profile", label: "Profile", icon: UserCircle }
 ];
 
 const adminLinks = [

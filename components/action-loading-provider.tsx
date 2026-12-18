@@ -65,6 +65,10 @@ export function ActionLoadingProvider({ children }: { children: React.ReactNode 
   );
 }
 
+export function useActionLoading() {
+  return useContext(ActionLoadingContext);
+}
+
 export function FormPendingSync({ label = "Processing" }: { label?: string }) {
   const context = useContext(ActionLoadingContext);
   const { pending } = useFormStatus();

@@ -6,6 +6,8 @@ export type DepositType = "MONTHLY" | "EXTRA";
 
 export type ShareIncreaseStatus = "AWAITING_DEPOSIT" | "COMPLETED" | "CANCELLED";
 
+export type ProfileUpdateStatus = "PENDING" | "APPROVED" | "REJECTED";
+
 export type Profile = {
   id: string;
   email: string;
@@ -14,6 +16,28 @@ export type Profile = {
   assigned_shares: number;
   is_active: boolean;
   must_change_password: boolean;
+  phone: string | null;
+  address: string | null;
+  nominee_name: string | null;
+  nominee_phone: string | null;
+  nominee_nid: string | null;
+  nominee_relation: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProfileUpdateRequest = {
+  id: string;
+  member_id: string;
+  phone: string;
+  address: string;
+  nominee_name: string;
+  nominee_phone: string;
+  nominee_nid: string;
+  nominee_relation: string | null;
+  status: ProfileUpdateStatus;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -22,6 +46,7 @@ export type Setting = {
   id: string;
   share_price: number;
   currency: string;
+  goal_amount: number;
   updated_by: string | null;
   updated_at: string;
 };

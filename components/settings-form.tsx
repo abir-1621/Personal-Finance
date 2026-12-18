@@ -40,6 +40,22 @@ export function SettingsForm({ settings }: SettingsFormProps) {
           <input className="form-input uppercase" name="currency" maxLength={3} defaultValue={settings.currency} required />
         </label>
       </div>
+      <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-4">
+        <label className="block space-y-2">
+          <span className="form-label">Group savings goal</span>
+          <input
+            className="form-input"
+            name="goal_amount"
+            type="number"
+            min="0"
+            step="1"
+            defaultValue={settings.goal_amount}
+          />
+          <p className="text-xs text-slate-600">
+            Target amount for the whole group to achieve. Shown as a progress bar on every user&apos;s dashboard with estimated months remaining. Set to 0 to hide.
+          </p>
+        </label>
+      </div>
       <SubmitButton pendingLabel="Saving">Save settings</SubmitButton>
     </form>
   );

@@ -1,23 +1,34 @@
-import { PiggyBank, UserPlus } from "lucide-react";
+import { PiggyBank, ShieldCheck, UserPlus } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { IncreaseSharesForm } from "@/components/increase-shares-form";
 import { MemberForm } from "@/components/member-form";
 import { PageHeader } from "@/components/page-header";
 import { PasswordResetButton } from "@/components/password-reset-button";
-import { approvedTotal, expectedMonthlyDeposit, getSettings, listDeposits, listMembers, listShareIncreases } from "@/lib/data";
+import { ProfileReviewButtons } from "@/components/profile-review-buttons";
+import {
+  approvedTotal,
+  expectedMonthlyDeposit,
+  getSettings,
+  listDeposits,
+  listMembers,
+  listProfileUpdateRequests,
+  listShareIncreases
+} from "@/lib/data";
 import { formatCurrency } from "@/lib/format";
 import { requireAdmin } from "@/lib/auth";
 import { monthNow } from "@/lib/utils";
 
 export default async function AdminMembersPage() {
   const { supabase } = await requireAdmin();
-  const [settings, members, deposits, shareIncreases] = await Promise.all([
+  const [settings, members, deposits, shareIncreases, pendingProfileRequests] = await Promise.all([
     getSettings(supabase),
     listMembers(supabase),
     listDeposits(supabase),
-    listShareIncreases(supabase, { status: "AWAITING_DEPOSIT" })
+    listShareIncreases(supabase, { status: "AWAITING_DEPOSIT" }),
+    listProfileUpdateRequests(supabase, { status: "PENDING" })
   ]);
+  const memberById = new Map(members.map((member) => [member.id, member]));
   const currentMonth = monthNow();
   const approvedMonthlyDeposits = deposits.filter((deposit) => deposit.status === "APPROVED" && deposit.deposit_type === "MONTHLY");
   const monthPrice = new Map<string, number>();
@@ -32,6 +43,43 @@ export default async function AdminMembersPage() {
   return (
     <>
       <PageHeader title="Members" description="Admin-created users with admin-assigned share counts." />
+      {pendingProfileRequests.length ? (
+        <section className="panel mb-6 border-amber-200 bg-amber-50/40 p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-amber-700" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-slate-950">
+              Pending profile &amp; nominee approvals ({pendingProfileRequests.length})
+            </h2>
+          </div>
+          <div className="space-y-3">
+            {pendingProfileRequests.map((req) => {
+              const member = memberById.get(req.member_id);
+              return (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between"
+                >
+                  <div className="space-y-1 text-sm">
+                    <p className="font-semibold text-slate-950">
+                      {member?.full_name ?? "Member"}{" "}
+                      <span className="font-normal text-slate-500">({member?.email ?? req.member_id})</span>
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      <strong>Phone:</strong> {req.phone} · <strong>Address:</strong> {req.address}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      <strong>Nominee:</strong> {req.nominee_name}
+                      {req.nominee_relation ? ` (${req.nominee_relation})` : ""} · <strong>Phone:</strong>{" "}
+                      {req.nominee_phone} · <strong>NID:</strong> {req.nominee_nid}
+                    </p>
+                  </div>
+                  <ProfileReviewButtons requestId={req.id} />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
       <section className="panel mb-6 p-5">
         <div className="mb-4 flex items-center gap-2">
           <UserPlus className="h-5 w-5 text-teal-700" aria-hidden="true" />
@@ -88,6 +136,25 @@ export default async function AdminMembersPage() {
                               awaitingIncreases={memberAwaiting}
                             />
                           ) : null}
+                          <div className="rounded-lg border border-slate-200 bg-white p-4 text-xs text-slate-600">
+                            <p className="font-semibold text-slate-900">Approved contact &amp; nominee</p>
+                            {member.phone || member.nominee_name ? (
+                              <div className="mt-2 space-y-1">
+                                <p>
+                                  <strong>Phone:</strong> {member.phone ?? "-"} · <strong>Address:</strong>{" "}
+                                  {member.address ?? "-"}
+                                </p>
+                                <p>
+                                  <strong>Nominee:</strong> {member.nominee_name ?? "-"}
+                                  {member.nominee_relation ? ` (${member.nominee_relation})` : ""} ·{" "}
+                                  <strong>Phone:</strong> {member.nominee_phone ?? "-"} · <strong>NID:</strong>{" "}
+                                  {member.nominee_nid ?? "-"}
+                                </p>
+                              </div>
+                            ) : (
+                              <p className="mt-1 text-slate-500">Not submitted/approved yet.</p>
+                            )}
+                          </div>
                           <PasswordResetButton member={member} />
                         </div>
                       </details>

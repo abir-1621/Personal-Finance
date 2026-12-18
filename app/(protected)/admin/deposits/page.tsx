@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { Check, ExternalLink, ImageIcon, Pencil, PiggyBank, Trash2, X } from "lucide-react";
-import { deleteDepositAction, setDepositStatusAction } from "@/app/actions/deposits";
-import { FormPendingSync } from "@/components/action-loading-provider";
+import { ExternalLink, ImageIcon, Pencil, PiggyBank, Trash2 } from "lucide-react";
+import { deleteDepositAction } from "@/app/actions/deposits";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { DepositForm } from "@/components/deposit-form";
+import { DepositStatusButton } from "@/components/deposit-status-button";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -205,9 +205,9 @@ function AdminDepositsTable({
                       <Link href={`/admin/deposits?edit=${deposit.id}`} className="btn-secondary min-h-8 px-2 py-1" title="Edit">
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                       </Link>
-                      <StatusForm id={deposit.id} status="APPROVED" returnTo={returnTo} icon="approve" />
+                      <DepositStatusButton id={deposit.id} status="APPROVED" returnTo={returnTo} icon="approve" />
                       {deposit.status !== "REJECTED" ? (
-                        <StatusForm id={deposit.id} status="REJECTED" returnTo={returnTo} icon="reject" />
+                        <DepositStatusButton id={deposit.id} status="REJECTED" returnTo={returnTo} icon="reject" />
                       ) : null}
                       <ConfirmDialog action={deleteDepositAction} message="Delete this deposit? This keeps an audit log entry.">
                         <input type="hidden" name="id" value={deposit.id} />
@@ -240,31 +240,6 @@ function ReceiptLink({ url }: { url: string | null }) {
       <ImageIcon className="h-4 w-4" aria-hidden="true" />
       <ExternalLink className="h-3 w-3" aria-hidden="true" />
     </a>
-  );
-}
-
-function StatusForm({
-  id,
-  status,
-  returnTo,
-  icon
-}: {
-  id: string;
-  status: "APPROVED" | "REJECTED";
-  returnTo: string;
-  icon: "approve" | "reject";
-}) {
-  const Icon = icon === "approve" ? Check : X;
-  return (
-    <form action={setDepositStatusAction}>
-      <FormPendingSync label={status === "APPROVED" ? "Approving deposit" : "Rejecting deposit"} />
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <input type="hidden" name="return_to" value={returnTo} />
-      <button className="btn-secondary min-h-8 px-2 py-1" type="submit" title={status === "APPROVED" ? "Approve" : "Reject"}>
-        <Icon className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </form>
   );
 }
 

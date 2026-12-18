@@ -18,6 +18,7 @@ const mobileLinks = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/deposits/add", label: "Add" },
   { href: "/deposits/history", label: "History" },
+  { href: "/profile", label: "Profile" },
   { href: "/admin", label: "Admin", adminOnly: true }
 ];
 

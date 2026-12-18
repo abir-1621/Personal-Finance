@@ -365,14 +365,21 @@ export async function setDepositStatusAction(formData: FormData) {
     const id = z.string().uuid().parse(textValue(formData, "id"));
     const status = z.enum(["PENDING", "APPROVED", "REJECTED"]).parse(statusValue(formData));
     const returnTo = textValue(formData, "return_to") || "/admin/deposits";
+    const noRedirect = textValue(formData, "no_redirect") === "1";
     const admin = createServiceRoleClient();
     const oldDeposit = await getDepositById(admin, id);
 
     if (!oldDeposit) {
+      if (noRedirect) {
+        return;
+      }
       redirect(returnTo);
     }
 
     if (oldDeposit.status === "APPROVED") {
+      if (noRedirect) {
+        return;
+      }
       redirect(returnTo);
     }
 
@@ -413,7 +420,9 @@ export async function setDepositStatusAction(formData: FormData) {
     revalidatePath("/deposits/history");
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
-    redirect(returnTo);
+    if (!noRedirect) {
+      redirect(returnTo);
+    }
   } catch (error) {
     throw new Error(actionError(error));
   }

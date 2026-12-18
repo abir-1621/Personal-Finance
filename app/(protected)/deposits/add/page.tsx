@@ -94,37 +94,35 @@ export default async function AddDepositPage({ searchParams }: AddDepositPagePro
           <EmptyState icon={PiggyBank} title="No active members" description="Activate a member before adding deposits." />
         )}
       </section>
-      <section id="extra-deposit" className="panel mt-6 max-w-3xl space-y-4 p-5">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-950">Extra deposit (share increase catch-up)</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            When an admin assigns extra shares, submit the locked catch-up deposit here with Pending status for approval.
-          </p>
-        </div>
-        {pendingExtraDeposits.length ? (
-          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-medium">You have a pending extra deposit awaiting admin approval.</p>
-            <div className="flex flex-wrap gap-2">
-              {pendingExtraDeposits.map((deposit) => (
-                <Link key={deposit.id} href={`/deposits/add?edit=${deposit.id}`} className="btn-secondary min-h-8 px-3 py-1">
-                  Edit pending extra deposit
-                </Link>
+      {submittableIncreases.length || pendingExtraDeposits.length ? (
+        <section id="extra-deposit" className="panel mt-6 max-w-3xl space-y-4 p-5">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-950">Extra deposit (share increase catch-up)</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              When an admin assigns extra shares, submit the locked catch-up deposit here with Pending status for approval.
+            </p>
+          </div>
+          {pendingExtraDeposits.length ? (
+            <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-medium">You have a pending extra deposit awaiting admin approval.</p>
+              <div className="flex flex-wrap gap-2">
+                {pendingExtraDeposits.map((deposit) => (
+                  <Link key={deposit.id} href={`/deposits/add?edit=${deposit.id}`} className="btn-secondary min-h-8 px-3 py-1">
+                    Edit pending extra deposit
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {submittableIncreases.length ? (
+            <div className="space-y-4">
+              {submittableIncreases.map((increase) => (
+                <ExtraDepositForm key={increase.id} shareIncrease={increase} currency={settings.currency} />
               ))}
             </div>
-          </div>
-        ) : null}
-        {submittableIncreases.length ? (
-          <div className="space-y-4">
-            {submittableIncreases.map((increase) => (
-              <ExtraDepositForm key={increase.id} shareIncrease={increase} currency={settings.currency} />
-            ))}
-          </div>
-        ) : !pendingExtraDeposits.length ? (
-          <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            No extra share catch-up deposit is currently required for your account.
-          </p>
-        ) : null}
-      </section>
+          ) : null}
+        </section>
+      ) : null}
     </>
   );
 }

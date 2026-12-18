@@ -11,7 +11,8 @@ import type { ActionState } from "@/lib/types";
 
 const settingsSchema = z.object({
   share_price: z.number().positive("Share price must be greater than zero."),
-  currency: z.string().min(3, "Use a 3-letter currency code.").max(3).toUpperCase()
+  currency: z.string().min(3, "Use a 3-letter currency code.").max(3).toUpperCase(),
+  goal_amount: z.number().min(0, "Group goal cannot be negative.")
 });
 
 export async function updateSettingsAction(
@@ -22,7 +23,8 @@ export async function updateSettingsAction(
     const { profile: actor } = await requireAdmin();
     const values = settingsSchema.parse({
       share_price: numberValue(formData, "share_price"),
-      currency: textValue(formData, "currency").toUpperCase()
+      currency: textValue(formData, "currency").toUpperCase(),
+      goal_amount: numberValue(formData, "goal_amount")
     });
 
     const admin = createServiceRoleClient();
@@ -30,6 +32,7 @@ export async function updateSettingsAction(
     const payload = {
       share_price: values.share_price,
       currency: values.currency,
+      goal_amount: values.goal_amount,
       updated_by: actor.id,
       updated_at: new Date().toISOString()
     };
