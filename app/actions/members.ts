@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
-import { normalizeProfile } from "@/lib/data";
+import { calculatePerShareCatchupBaseline, normalizeProfile } from "@/lib/data";
 import { actionError, booleanValue, numberValue, textValue } from "@/lib/form";
 import { passwordResetErrorMessage } from "@/lib/password-reset-errors";
 import { getSiteUrl, passwordResetRedirectUrl } from "@/lib/site-url";
@@ -30,6 +30,11 @@ const updateMemberSchema = memberBaseSchema.extend({
 
 const resetPasswordSchema = z.object({
   id: z.string().uuid("Missing member id.")
+});
+
+const increaseSharesSchema = z.object({
+  id: z.string().uuid("Missing member id."),
+  added_shares: z.number().int().min(1, "Added shares must be at least 1.")
 });
 
 export async function createMemberAction(
@@ -171,6 +176,103 @@ export async function updateMemberAction(
     revalidatePath("/dashboard");
     revalidatePath("/deposits/add");
     return { success: "Member updated." };
+  } catch (error) {
+    return { error: actionError(error) };
+  }
+}
+
+export async function increaseMemberSharesAction(
+  _previousState: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  try {
+    const { profile: actor } = await requireAdmin();
+    const values = increaseSharesSchema.parse({
+      id: textValue(formData, "id"),
+      added_shares: numberValue(formData, "added_shares")
+    });
+
+    const admin = createServiceRoleClient();
+    const { data: oldRow, error: oldError } = await admin
+      .from("profiles")
+      .select("*")
+      .eq("id", values.id)
+      .maybeSingle();
+
+    if (oldError || !oldRow) {
+      return { error: oldError?.message ?? "Member not found." };
+    }
+
+    const oldProfile = normalizeProfile(oldRow as Record<string, unknown>);
+
+    if (!oldProfile.is_active) {
+      return { error: "Activate this member before assigning extra shares." };
+    }
+
+    const perShareBaseline = await calculatePerShareCatchupBaseline(admin, oldProfile.id);
+    const requiredAmount = values.added_shares * perShareBaseline;
+    const newShares = oldProfile.assigned_shares + values.added_shares;
+    const status = requiredAmount > 0 ? "AWAITING_DEPOSIT" : "COMPLETED";
+
+    const { data: shareIncreaseRow, error: increaseError } = await admin
+      .from("share_increases")
+      .insert({
+        member_id: oldProfile.id,
+        previous_shares: oldProfile.assigned_shares,
+        added_shares: values.added_shares,
+        new_shares: newShares,
+        per_share_baseline: perShareBaseline,
+        required_amount: requiredAmount,
+        status,
+        created_by: actor.id
+      })
+      .select()
+      .single();
+
+    if (increaseError || !shareIncreaseRow) {
+      return { error: increaseError?.message ?? "Unable to record share increase." };
+    }
+
+    const { data: updatedRow, error: updateError } = await admin
+      .from("profiles")
+      .update({
+        assigned_shares: newShares,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", oldProfile.id)
+      .select()
+      .single();
+
+    if (updateError || !updatedRow) {
+      await admin.from("share_increases").delete().eq("id", shareIncreaseRow.id);
+      return { error: updateError?.message ?? "Unable to update member shares." };
+    }
+
+    await writeAuditLog({
+      action: "INCREASE_SHARES",
+      tableName: "share_increases",
+      recordId: String(shareIncreaseRow.id),
+      oldValue: { assigned_shares: oldProfile.assigned_shares },
+      newValue: {
+        assigned_shares: newShares,
+        added_shares: values.added_shares,
+        per_share_baseline: perShareBaseline,
+        required_amount: requiredAmount,
+        status
+      },
+      performedBy: actor.id
+    });
+
+    revalidatePath("/admin/members");
+    revalidatePath("/dashboard");
+    revalidatePath("/deposits/add");
+    revalidatePath("/admin/monthly-report");
+    return {
+      success:
+        requiredAmount > 0
+          ? `Assigned +${values.added_shares} share(s). Member can now submit the extra deposit.`
+          : `Assigned +${values.added_shares} share(s). No catch-up deposit is needed yet.`
+    };
   } catch (error) {
     return { error: actionError(error) };
   }

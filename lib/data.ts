@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FALLBACK_SETTINGS } from "@/lib/constants";
-import type { AuditLog, Deposit, DepositStatus, Profile, Setting } from "@/lib/types";
-import { toNumber } from "@/lib/utils";
+import type { AuditLog, Deposit, DepositStatus, DepositType, Profile, Setting, ShareIncrease, ShareIncreaseStatus } from "@/lib/types";
+import { monthNow, toNumber } from "@/lib/utils";
 
 type DbClient = SupabaseClient;
 
@@ -10,6 +10,7 @@ export type DepositFilters = {
   year?: string;
   memberId?: string;
   status?: DepositStatus;
+  depositType?: DepositType;
   limit?: number;
 };
 
@@ -64,6 +65,10 @@ export async function listDeposits(client: DbClient, filters: DepositFilters = {
     query = query.eq("status", filters.status);
   }
 
+  if (filters.depositType) {
+    query = query.eq("deposit_type", filters.depositType);
+  }
+
   if (filters.limit) {
     query = query.limit(filters.limit);
   }
@@ -98,6 +103,7 @@ export async function getDepositForMemberMonth(
     .select("*")
     .eq("member_id", memberId)
     .eq("deposit_month", month)
+    .eq("deposit_type", "MONTHLY")
     .limit(1);
 
   if (options.excludeId) {
@@ -167,14 +173,97 @@ export function normalizeSetting(row: Record<string, unknown>): Setting {
   };
 }
 
+export async function listShareIncreases(
+  client: DbClient,
+  filters: { memberId?: string; status?: ShareIncreaseStatus } = {}
+): Promise<ShareIncrease[]> {
+  let query = client
+    .from("share_increases")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (filters.memberId) {
+    query = query.eq("member_id", filters.memberId);
+  }
+
+  if (filters.status) {
+    query = query.eq("status", filters.status);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).map((row) => normalizeShareIncrease(row as Record<string, unknown>));
+}
+
+export async function getShareIncreaseById(client: DbClient, id: string): Promise<ShareIncrease | null> {
+  const { data, error } = await client.from("share_increases").select("*").eq("id", id).maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data ? normalizeShareIncrease(data as Record<string, unknown>) : null;
+}
+
+export async function calculatePerShareCatchupBaseline(
+  client: DbClient,
+  memberId: string,
+  currentMonth = monthNow()
+): Promise<number> {
+  const { data, error } = await client
+    .from("deposits")
+    .select("member_id,deposit_month,share_price_snapshot")
+    .eq("status", "APPROVED")
+    .eq("deposit_type", "MONTHLY");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = data ?? [];
+  const monthPrice = new Map<string, number>();
+  let memberPaidCurrentMonth = false;
+
+  for (const row of rows) {
+    const month = String(row.deposit_month);
+    const price = toNumber(row.share_price_snapshot);
+    const existing = monthPrice.get(month) ?? 0;
+
+    if (price > existing) {
+      monthPrice.set(month, price);
+    }
+
+    if (String(row.member_id) === memberId && month === currentMonth) {
+      memberPaidCurrentMonth = true;
+    }
+  }
+
+  let total = 0;
+
+  for (const [month, price] of monthPrice.entries()) {
+    if (month < currentMonth || (month === currentMonth && memberPaidCurrentMonth)) {
+      total += price;
+    }
+  }
+
+  return total;
+}
+
 export function normalizeDeposit(row: Record<string, unknown>): Deposit {
   const status = row.status === "APPROVED" || row.status === "REJECTED" ? row.status : "PENDING";
+  const depositType: DepositType = row.deposit_type === "EXTRA" ? "EXTRA" : "MONTHLY";
 
   return {
     id: String(row.id),
     member_id: String(row.member_id),
     deposit_month: String(row.deposit_month),
     deposit_date: String(row.deposit_date),
+    deposit_type: depositType,
+    share_increase_id: row.share_increase_id ? String(row.share_increase_id) : null,
     share_count_snapshot: toNumber(row.share_count_snapshot),
     share_price_snapshot: toNumber(row.share_price_snapshot),
     amount: toNumber(row.amount),
@@ -183,6 +272,25 @@ export function normalizeDeposit(row: Record<string, unknown>): Deposit {
     receipt_path: row.receipt_path ? String(row.receipt_path) : null,
     created_by: row.created_by ? String(row.created_by) : null,
     updated_by: row.updated_by ? String(row.updated_by) : null,
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at)
+  };
+}
+
+export function normalizeShareIncrease(row: Record<string, unknown>): ShareIncrease {
+  const status: ShareIncreaseStatus =
+    row.status === "COMPLETED" || row.status === "CANCELLED" ? row.status : "AWAITING_DEPOSIT";
+
+  return {
+    id: String(row.id),
+    member_id: String(row.member_id),
+    previous_shares: toNumber(row.previous_shares),
+    added_shares: toNumber(row.added_shares),
+    new_shares: toNumber(row.new_shares),
+    per_share_baseline: toNumber(row.per_share_baseline),
+    required_amount: toNumber(row.required_amount),
+    status,
+    created_by: row.created_by ? String(row.created_by) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at)
   };

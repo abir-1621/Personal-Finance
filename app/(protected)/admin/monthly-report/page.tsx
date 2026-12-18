@@ -23,11 +23,12 @@ export default async function MonthlyReportPage({ searchParams }: MonthlyReportP
     listDeposits(supabase, { month: selectedMonth })
   ]);
   const activeMembers = members.filter((member) => member.is_active);
+  const monthlyDeposits = deposits.filter((deposit) => deposit.deposit_type === "MONTHLY");
   const expectedTotal = activeMembers.reduce((total, member) => total + member.assigned_shares * settings.share_price, 0);
   const collectedTotal = approvedTotal(deposits);
   const pendingAmount = pendingTotal(deposits);
   const rows = activeMembers.map((member) => {
-    const memberDeposits = deposits.filter((deposit) => deposit.member_id === member.id);
+    const memberDeposits = monthlyDeposits.filter((deposit) => deposit.member_id === member.id);
     const approvedDeposit = memberDeposits.find((deposit) => deposit.status === "APPROVED");
     const pendingDeposit = memberDeposits.find((deposit) => deposit.status === "PENDING");
     const rejectedDeposit = memberDeposits.find((deposit) => deposit.status === "REJECTED");

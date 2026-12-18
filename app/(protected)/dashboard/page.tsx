@@ -11,41 +11,64 @@ import {
   getSettings,
   listDeposits,
   listMembers,
+  listShareIncreases,
   pendingTotal
 } from "@/lib/data";
 import { formatCurrency, formatDate, formatMonth } from "@/lib/format";
 import { requireUser } from "@/lib/auth";
-import type { Deposit, Profile } from "@/lib/types";
+import type { Deposit, Profile, ShareIncrease } from "@/lib/types";
 import { monthNow } from "@/lib/utils";
 
 export default async function DashboardPage() {
   const { supabase, profile } = await requireUser();
-  const settings = await getSettings(supabase);
-  const deposits = await listDeposits(supabase);
+  const [settings, deposits] = await Promise.all([getSettings(supabase), listDeposits(supabase)]);
 
   if (profile.role === "ADMIN") {
     const members = await listMembers(supabase);
     return <AdminDashboard profile={profile} members={members} deposits={deposits} currency={settings.currency} sharePrice={settings.share_price} />;
   }
 
-  return <MemberDashboard profile={profile} deposits={deposits} currency={settings.currency} sharePrice={settings.share_price} />;
+  const awaitingIncreases = await listShareIncreases(supabase, {
+    memberId: profile.id,
+    status: "AWAITING_DEPOSIT"
+  });
+  const activeExtraIds = new Set(
+    deposits
+      .filter((deposit) => deposit.member_id === profile.id && deposit.share_increase_id && (deposit.status === "PENDING" || deposit.status === "APPROVED"))
+      .map((deposit) => deposit.share_increase_id as string)
+  );
+  const submittableIncreases = awaitingIncreases.filter((item) => !activeExtraIds.has(item.id));
+
+  return (
+    <MemberDashboard
+      profile={profile}
+      deposits={deposits}
+      currency={settings.currency}
+      sharePrice={settings.share_price}
+      awaitingIncreases={submittableIncreases}
+    />
+  );
 }
 
 function MemberDashboard({
   profile,
   deposits,
   currency,
-  sharePrice
+  sharePrice,
+  awaitingIncreases
 }: {
   profile: Profile;
   deposits: Deposit[];
   currency: string;
   sharePrice: number;
+  awaitingIncreases: ShareIncrease[];
 }) {
   const currentMonth = monthNow();
   const ownDeposits = deposits.filter((deposit) => deposit.member_id === profile.id);
   const approvedOwnDeposits = ownDeposits.filter((deposit) => deposit.status === "APPROVED");
-  const currentMonthDeposit = ownDeposits.find((deposit) => deposit.deposit_month === currentMonth);
+  const currentMonthDeposit = ownDeposits.find(
+    (deposit) => deposit.deposit_month === currentMonth && deposit.deposit_type === "MONTHLY"
+  );
   const groupTotal = approvedTotal(deposits);
   const ownTotal = approvedTotal(ownDeposits);
   const paidHistoricalShares = approvedOwnDeposits.reduce((total, deposit) => total + deposit.share_count_snapshot, 0);
@@ -72,6 +95,24 @@ function MemberDashboard({
         description="Your shares, deposits, and the group's accumulated savings."
         action={action}
       />
+      {awaitingIncreases.length ? (
+        <div className="mb-6 flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-amber-950">Extra share catch-up deposit required</p>
+            <p className="mt-1 text-xs text-amber-800">
+              {awaitingIncreases
+                .map(
+                  (item) =>
+                    `+${item.added_shares} share(s): ${formatCurrency(item.required_amount, currency)}`
+                )
+                .join(" · ")}
+            </p>
+          </div>
+          <Link href="/deposits/add#extra-deposit" className="btn-primary shrink-0">
+            Submit extra deposit
+          </Link>
+        </div>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard title="Assigned shares" value={String(profile.assigned_shares)} caption="Managed by admin" icon={Users} tone="blue" />
         <StatCard title="Expected monthly" value={formatCurrency(expected, currency)} caption="Shares multiplied by current share price" icon={CalendarCheck} tone="teal" />
@@ -122,11 +163,12 @@ function AdminDashboard({
   const totalSavings = approvedTotal(deposits);
   const monthlyExpected = expectedMembers.reduce((total, member) => total + member.assigned_shares * sharePrice, 0);
   const currentMonthDeposits = deposits.filter((deposit) => deposit.deposit_month === currentMonth);
+  const currentMonthMonthlyDeposits = currentMonthDeposits.filter((deposit) => deposit.deposit_type === "MONTHLY");
   const collectedThisMonth = approvedTotal(currentMonthDeposits);
   const pendingDeposits = deposits.filter((deposit) => deposit.status === "PENDING");
   const pendingAmount = pendingTotal(deposits);
   const memberNames = new Map(members.map((member) => [member.id, member.full_name]));
-  const submittedThisMonthMemberIds = new Set(currentMonthDeposits.map((deposit) => deposit.member_id));
+  const submittedThisMonthMemberIds = new Set(currentMonthMonthlyDeposits.map((deposit) => deposit.member_id));
   const remainingMembers = expectedMembers.filter((member) => !submittedThisMonthMemberIds.has(member.id));
   const remainingReminderMembers = remainingMembers.map((member) => ({
     name: member.full_name,

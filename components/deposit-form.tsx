@@ -6,7 +6,8 @@ import { ExternalLink, ImagePlus, X } from "lucide-react";
 import { createDepositAction, updateDepositAction } from "@/app/actions/deposits";
 import { SubmitButton } from "@/components/submit-button";
 import { formatCurrency } from "@/lib/format";
-import { MAX_RECEIPT_BYTES, RECEIPT_ACCEPT } from "@/lib/receipts";
+import { formatBytes, optimizeReceiptImage } from "@/lib/receipt-client";
+import { RECEIPT_ACCEPT } from "@/lib/receipts";
 import { dateToday, monthNow } from "@/lib/utils";
 import type { Deposit, DepositStatus, Profile, Setting } from "@/lib/types";
 
@@ -41,10 +42,19 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
     () => members.find((member) => member.id === selectedMemberId) ?? members[0],
     [members, selectedMemberId]
   );
+  const isExtraDeposit = mode === "edit" && deposit?.deposit_type === "EXTRA";
   const keepStoredSnapshot = mode === "edit" && deposit?.member_id === selectedMember?.id;
-  const shareCount = keepStoredSnapshot ? (deposit?.share_count_snapshot ?? 0) : (selectedMember?.assigned_shares ?? 0);
-  const sharePrice = keepStoredSnapshot ? (deposit?.share_price_snapshot ?? settings.share_price) : settings.share_price;
-  const amount = shareCount * sharePrice;
+  const shareCount = isExtraDeposit
+    ? (deposit?.share_count_snapshot ?? 0)
+    : keepStoredSnapshot
+      ? (deposit?.share_count_snapshot ?? 0)
+      : (selectedMember?.assigned_shares ?? 0);
+  const sharePrice = isExtraDeposit
+    ? (deposit?.share_price_snapshot ?? 0)
+    : keepStoredSnapshot
+      ? (deposit?.share_price_snapshot ?? settings.share_price)
+      : settings.share_price;
+  const amount = isExtraDeposit ? (deposit?.amount ?? 0) : shareCount * sharePrice;
   const isMemberEdit = mode === "edit" && currentProfile.role !== "ADMIN" && Boolean(deposit);
 
   useEffect(() => {
@@ -78,7 +88,7 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
       {state.error ? (
         <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</div>
       ) : null}
-      {currentProfile.role === "ADMIN" ? (
+      {currentProfile.role === "ADMIN" && !isExtraDeposit ? (
         <label className="block space-y-2">
           <span className="form-label">Member</span>
           <select
@@ -94,6 +104,9 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
             ))}
           </select>
         </label>
+      ) : null}
+      {currentProfile.role === "ADMIN" && isExtraDeposit && deposit ? (
+        <input type="hidden" name="member_id" value={deposit.member_id} />
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2">
@@ -131,9 +144,15 @@ export function DepositForm({ mode, currentProfile, members, settings, deposit, 
         </label>
       ) : null}
       <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3">
-        <ReadOnlyMetric label="Assigned shares" value={String(shareCount)} />
-        <ReadOnlyMetric label="Share price" value={formatCurrency(sharePrice, settings.currency)} />
-        <ReadOnlyMetric label="Calculated amount" value={formatCurrency(amount, settings.currency)} />
+        <ReadOnlyMetric label={isExtraDeposit ? "Added shares" : "Assigned shares"} value={String(shareCount)} />
+        <ReadOnlyMetric
+          label={isExtraDeposit ? "Per-share catch-up" : "Share price"}
+          value={formatCurrency(sharePrice, settings.currency)}
+        />
+        <ReadOnlyMetric
+          label={isExtraDeposit ? "Locked extra amount" : "Calculated amount"}
+          value={formatCurrency(amount, settings.currency)}
+        />
       </div>
       <label className="block space-y-2">
         <span className="form-label">Note</span>
@@ -266,71 +285,4 @@ function ReadOnlyMetric({ label, value }: { label: string; value: string }) {
       <p className="mt-1 break-words text-sm font-semibold text-slate-950">{value}</p>
     </div>
   );
-}
-
-async function optimizeReceiptImage(file: File) {
-  if (file.size <= MAX_RECEIPT_BYTES && file.type === "image/webp") {
-    return file;
-  }
-
-  const image = await loadImage(file);
-  const maxDimension = 2000;
-  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-
-  const context = canvas.getContext("2d", { alpha: false });
-
-  if (!context) {
-    return file;
-  }
-
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  context.drawImage(image, 0, 0, width, height);
-
-  const outputType = "image/jpeg";
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, outputType, 0.86));
-
-  if (!blob) {
-    return file;
-  }
-
-  if (blob.size >= file.size && file.size <= MAX_RECEIPT_BYTES) {
-    return file;
-  }
-
-  return new File([blob], replaceExtension(file.name, "jpg"), {
-    type: outputType,
-    lastModified: Date.now()
-  });
-}
-
-async function loadImage(file: File) {
-  const url = URL.createObjectURL(file);
-
-  try {
-    const image = new Image();
-    image.decoding = "async";
-    image.src = url;
-    await image.decode();
-    return image;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function replaceExtension(name: string, extension: string) {
-  return `${name.replace(/\.[^.]+$/, "") || "receipt"}.${extension}`;
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

@@ -5,7 +5,14 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
-import { getDepositById, getDepositForMemberMonth, getSettings, normalizeDeposit, normalizeProfile } from "@/lib/data";
+import {
+  getDepositById,
+  getDepositForMemberMonth,
+  getSettings,
+  getShareIncreaseById,
+  normalizeDeposit,
+  normalizeProfile
+} from "@/lib/data";
 import { actionError, textValue } from "@/lib/form";
 import { MAX_RECEIPT_BYTES, RECEIPT_BUCKET } from "@/lib/receipts";
 import { requireAdmin, requireUser } from "@/lib/auth";
@@ -25,6 +32,13 @@ const createDepositSchema = z.object({
 const updateDepositSchema = createDepositSchema.extend({
   id: z.string().uuid("Missing deposit id."),
   status: z.enum(["PENDING", "APPROVED", "REJECTED"])
+});
+
+const createExtraDepositSchema = z.object({
+  share_increase_id: z.string().uuid("Choose a share increase."),
+  deposit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid deposit date."),
+  note: z.string().max(500, "Note is too long.").optional(),
+  return_to: z.string().optional()
 });
 
 export async function createDepositAction(
@@ -72,6 +86,7 @@ export async function createDepositAction(
       member_id: member.id,
       deposit_month: values.deposit_month,
       deposit_date: values.deposit_date,
+      deposit_type: "MONTHLY",
       share_count_snapshot: member.assigned_shares,
       share_price_snapshot: settings.share_price,
       amount,
@@ -102,6 +117,98 @@ export async function createDepositAction(
     });
 
     revalidatePath("/dashboard");
+    revalidatePath("/deposits/history");
+    revalidatePath("/admin/deposits");
+    revalidatePath("/admin/monthly-report");
+
+    redirect(values.return_to ?? "/deposits/history");
+  } catch (error) {
+    return { error: actionError(error) };
+  }
+}
+
+export async function createExtraDepositAction(
+  _previousState: ActionState,
+  formData: FormData
+): Promise<ActionState> {
+  try {
+    const { profile: actor } = await requireUser();
+    const values = createExtraDepositSchema.parse({
+      share_increase_id: textValue(formData, "share_increase_id"),
+      deposit_date: textValue(formData, "deposit_date"),
+      note: textValue(formData, "note") || undefined,
+      return_to: textValue(formData, "return_to") || undefined
+    });
+
+    if (!actor.is_active) {
+      return { error: "This member is inactive." };
+    }
+
+    const admin = createServiceRoleClient();
+    const shareIncrease = await getShareIncreaseById(admin, values.share_increase_id);
+
+    if (!shareIncrease || shareIncrease.member_id !== actor.id) {
+      return { error: "Share increase record not found for your account." };
+    }
+
+    if (shareIncrease.status !== "AWAITING_DEPOSIT" || shareIncrease.required_amount <= 0) {
+      return { error: "This share increase does not require an extra deposit." };
+    }
+
+    const { data: existingActive } = await admin
+      .from("deposits")
+      .select("id")
+      .eq("share_increase_id", shareIncrease.id)
+      .in("status", ["PENDING", "APPROVED"])
+      .limit(1)
+      .maybeSingle();
+
+    if (existingActive) {
+      return { error: "An extra deposit has already been submitted for this share increase." };
+    }
+
+    const depositId = randomUUID();
+    const receiptFile = receiptFileValue(formData);
+    const receiptPath = receiptFile ? await uploadReceipt(admin, receiptFile, actor.id, depositId) : null;
+    const depositMonth = values.deposit_date.slice(0, 7);
+    const payload = {
+      id: depositId,
+      member_id: actor.id,
+      deposit_month: depositMonth,
+      deposit_date: values.deposit_date,
+      deposit_type: "EXTRA",
+      share_increase_id: shareIncrease.id,
+      share_count_snapshot: shareIncrease.added_shares,
+      share_price_snapshot: shareIncrease.per_share_baseline,
+      amount: shareIncrease.required_amount,
+      status: "PENDING" as DepositStatus,
+      note: values.note ?? null,
+      receipt_path: receiptPath,
+      created_by: actor.id,
+      updated_by: actor.id
+    };
+
+    const { data, error } = await admin.from("deposits").insert(payload).select().single();
+
+    if (error || !data) {
+      if (receiptPath) {
+        await deleteReceipt(admin, receiptPath);
+      }
+      return { error: error?.message ?? "Unable to submit extra deposit." };
+    }
+
+    const deposit = normalizeDeposit(data as Record<string, unknown>);
+
+    await writeAuditLog({
+      action: "CREATE_EXTRA_DEPOSIT",
+      tableName: "deposits",
+      recordId: deposit.id,
+      newValue: deposit,
+      performedBy: actor.id
+    });
+
+    revalidatePath("/dashboard");
+    revalidatePath("/deposits/add");
     revalidatePath("/deposits/history");
     revalidatePath("/admin/deposits");
     revalidatePath("/admin/monthly-report");
@@ -149,7 +256,8 @@ export async function updateDepositAction(
       return { error: "Only pending deposits can be edited before approval." };
     }
 
-    const memberId = isAdmin ? values.member_id : oldDeposit.member_id;
+    const isExtraDeposit = oldDeposit.deposit_type === "EXTRA";
+    const memberId = isAdmin && !isExtraDeposit ? values.member_id : oldDeposit.member_id;
     const depositMonth = isAdmin ? values.deposit_month : oldDeposit.deposit_month;
     const nextStatus = isAdmin ? values.status : oldDeposit.status;
     const member = await loadMember(admin, memberId);
@@ -165,17 +273,27 @@ export async function updateDepositAction(
       return { error: "This member needs assigned shares before a deposit can be moved to them." };
     }
 
-    const duplicateDeposit = await getDepositForMemberMonth(admin, member.id, depositMonth, {
-      excludeId: oldDeposit.id
-    });
+    if (!isExtraDeposit) {
+      const duplicateDeposit = await getDepositForMemberMonth(admin, member.id, depositMonth, {
+        excludeId: oldDeposit.id
+      });
 
-    if (duplicateDeposit) {
-      return { error: duplicateDepositMessage(member.full_name, depositMonth) };
+      if (duplicateDeposit) {
+        return { error: duplicateDepositMessage(member.full_name, depositMonth) };
+      }
     }
 
-    const shareCountSnapshot = memberChanged ? member.assigned_shares : oldDeposit.share_count_snapshot;
-    const sharePriceSnapshot = memberChanged ? settings.share_price : oldDeposit.share_price_snapshot;
-    const amount = shareCountSnapshot * sharePriceSnapshot;
+    const shareCountSnapshot = isExtraDeposit
+      ? oldDeposit.share_count_snapshot
+      : memberChanged
+        ? member.assigned_shares
+        : oldDeposit.share_count_snapshot;
+    const sharePriceSnapshot = isExtraDeposit
+      ? oldDeposit.share_price_snapshot
+      : memberChanged
+        ? settings.share_price
+        : oldDeposit.share_price_snapshot;
+    const amount = isExtraDeposit ? oldDeposit.amount : shareCountSnapshot * sharePriceSnapshot;
     const receiptFile = receiptFileValue(formData);
     const removeReceipt = textValue(formData, "remove_receipt") === "on";
     const newReceiptPath = receiptFile ? await uploadReceipt(admin, receiptFile, member.id, values.id) : null;
@@ -210,6 +328,13 @@ export async function updateDepositAction(
     }
 
     const updatedDeposit = normalizeDeposit(data as Record<string, unknown>);
+
+    if (isAdmin && nextStatus === "APPROVED" && oldDeposit.share_increase_id) {
+      await admin
+        .from("share_increases")
+        .update({ status: "COMPLETED", updated_at: new Date().toISOString() })
+        .eq("id", oldDeposit.share_increase_id);
+    }
 
     if ((newReceiptPath || removeReceipt) && oldDeposit.receipt_path) {
       await deleteReceipt(admin, oldDeposit.receipt_path);
@@ -267,6 +392,13 @@ export async function setDepositStatusAction(formData: FormData) {
     }
 
     const updatedDeposit = normalizeDeposit(data as Record<string, unknown>);
+
+    if (status === "APPROVED" && oldDeposit.share_increase_id) {
+      await admin
+        .from("share_increases")
+        .update({ status: "COMPLETED", updated_at: new Date().toISOString() })
+        .eq("id", oldDeposit.share_increase_id);
+    }
 
     await writeAuditLog({
       action: status === "APPROVED" ? "APPROVE_DEPOSIT" : status === "REJECTED" ? "REJECT_DEPOSIT" : "MARK_PENDING_DEPOSIT",

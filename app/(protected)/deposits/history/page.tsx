@@ -111,6 +111,7 @@ function DepositsHistoryTable({
           <tr>
             <th className="px-4 py-3">Date</th>
             <th className="px-4 py-3">Month</th>
+            <th className="px-4 py-3">Type</th>
             <th className="px-4 py-3">Member</th>
             <th className="px-4 py-3">Shares</th>
             <th className="px-4 py-3">Share price</th>
@@ -132,6 +133,17 @@ function DepositsHistoryTable({
               <tr key={deposit.id} className="align-top">
                 <td className="px-4 py-3 text-slate-600">{formatDate(deposit.deposit_date)}</td>
                 <td className="px-4 py-3 text-slate-600">{formatMonth(deposit.deposit_month)}</td>
+                <td className="px-4 py-3">
+                  <span
+                    className={
+                      deposit.deposit_type === "EXTRA"
+                        ? "inline-flex rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800"
+                        : "inline-flex rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-600"
+                    }
+                  >
+                    {deposit.deposit_type === "EXTRA" ? "Extra" : "Monthly"}
+                  </span>
+                </td>
                 <td className="px-4 py-3 font-medium text-slate-900">{nameForMember(deposit.member_id)}</td>
                 <td className="px-4 py-3 text-slate-600">{deposit.share_count_snapshot}</td>
                 <td className="px-4 py-3 text-slate-600">{formatCurrency(deposit.share_price_snapshot, currency)}</td>

@@ -2,6 +2,10 @@ export type Role = "ADMIN" | "MEMBER";
 
 export type DepositStatus = "PENDING" | "APPROVED" | "REJECTED";
 
+export type DepositType = "MONTHLY" | "EXTRA";
+
+export type ShareIncreaseStatus = "AWAITING_DEPOSIT" | "COMPLETED" | "CANCELLED";
+
 export type Profile = {
   id: string;
   email: string;
@@ -27,6 +31,8 @@ export type Deposit = {
   member_id: string;
   deposit_month: string;
   deposit_date: string;
+  deposit_type: DepositType;
+  share_increase_id: string | null;
   share_count_snapshot: number;
   share_price_snapshot: number;
   amount: number;
@@ -35,6 +41,20 @@ export type Deposit = {
   receipt_path: string | null;
   created_by: string | null;
   updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ShareIncrease = {
+  id: string;
+  member_id: string;
+  previous_shares: number;
+  added_shares: number;
+  new_shares: number;
+  per_share_baseline: number;
+  required_amount: number;
+  status: ShareIncreaseStatus;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
 };
