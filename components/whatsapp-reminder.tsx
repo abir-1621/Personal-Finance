@@ -4,36 +4,60 @@ import { useMemo, useState } from "react";
 import { Check, Clipboard, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type ReminderMember = {
+export type MonthRemainingGroup = {
+  month: string;
+  monthLabel: string;
+  members: Array<{
+    name: string;
+    amount: string;
+  }>;
+};
+
+export type ExtraRemainingItem = {
   name: string;
+  addedShares: number;
   amount: string;
 };
 
 type WhatsAppReminderProps = {
-  members: ReminderMember[];
-  monthLabel: string;
+  monthGroups: MonthRemainingGroup[];
+  extraRemaining?: ExtraRemainingItem[];
 };
 
-export function WhatsAppReminder({ members, monthLabel }: WhatsAppReminderProps) {
+export function WhatsAppReminder({ monthGroups, extraRemaining = [] }: WhatsAppReminderProps) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const message = useMemo(() => buildReminderMessage(members, monthLabel), [members, monthLabel]);
+  const message = useMemo(
+    () => buildReminderMessage(monthGroups, extraRemaining),
+    [monthGroups, extraRemaining]
+  );
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  const hasAny = monthGroups.some((group) => group.members.length > 0) || extraRemaining.length > 0;
 
-  if (!members.length) {
+  if (!hasAny) {
     return null;
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" className="btn-secondary min-h-9 px-3 py-1.5" onClick={copyMessage}>
-        {copyState === "copied" ? <Check className="h-4 w-4 text-teal-700" aria-hidden="true" /> : <Clipboard className="h-4 w-4" aria-hidden="true" />}
+        {copyState === "copied" ? (
+          <Check className="h-4 w-4 text-teal-700" aria-hidden="true" />
+        ) : (
+          <Clipboard className="h-4 w-4" aria-hidden="true" />
+        )}
         {copyState === "copied" ? "Copied" : "Copy message"}
       </button>
       <a className="btn-primary min-h-9 px-3 py-1.5" href={whatsappUrl} target="_blank" rel="noreferrer">
         <MessageCircle className="h-4 w-4" aria-hidden="true" />
         Open WhatsApp
       </a>
-      <p className={cn("basis-full text-xs text-slate-500", copyState === "copied" && "text-teal-700", copyState === "failed" && "text-red-600")}>
+      <p
+        className={cn(
+          "basis-full text-xs text-slate-500",
+          copyState === "copied" && "text-teal-700",
+          copyState === "failed" && "text-red-600"
+        )}
+      >
         {copyState === "failed"
           ? "Copy was blocked by the browser. Open WhatsApp and copy the list from the table."
           : "WhatsApp opens with the message ready; choose the group and send it there."}
@@ -53,15 +77,31 @@ export function WhatsAppReminder({ members, monthLabel }: WhatsAppReminderProps)
   }
 }
 
-function buildReminderMessage(members: ReminderMember[], monthLabel: string) {
-  const lines = members.map((member, index) => `${index + 1}. ${member.name} - ${member.amount}`);
+function buildReminderMessage(monthGroups: MonthRemainingGroup[], extraRemaining: ExtraRemainingItem[]) {
+  const sections: string[] = ["Friends & Fund — Remaining Deposits Reminder"];
 
-  return [
-    `Friends & Fund reminder for ${monthLabel}`,
-    "",
-    "The following members have not submitted this month's deposit yet:",
-    ...lines,
-    "",
-    "Please submit your deposit when you can. Thank you."
-  ].join("\n");
+  for (const group of monthGroups) {
+    if (!group.members.length) {
+      continue;
+    }
+
+    sections.push("");
+    sections.push(`${group.monthLabel} (${group.members.length} remaining):`);
+    group.members.forEach((member, index) => {
+      sections.push(`${index + 1}. ${member.name} - ${member.amount}`);
+    });
+  }
+
+  if (extraRemaining.length) {
+    sections.push("");
+    sections.push(`Extra Share Catch-Up Deposits (${extraRemaining.length} remaining):`);
+    extraRemaining.forEach((item, index) => {
+      sections.push(`${index + 1}. ${item.name} (+${item.addedShares} share${item.addedShares === 1 ? "" : "s"}) - ${item.amount}`);
+    });
+  }
+
+  sections.push("");
+  sections.push("Please submit your remaining deposit(s) when you can. Thank you.");
+
+  return sections.join("\n");
 }

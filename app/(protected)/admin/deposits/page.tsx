@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Check, ExternalLink, ImageIcon, Pencil, PiggyBank, Trash2, X } from "lucide-react";
 import { deleteDepositAction, setDepositStatusAction } from "@/app/actions/deposits";
+import { FormPendingSync } from "@/components/action-loading-provider";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable } from "@/components/data-table";
 import { DepositForm } from "@/components/deposit-form";
@@ -256,6 +257,7 @@ function StatusForm({
   const Icon = icon === "approve" ? Check : X;
   return (
     <form action={setDepositStatusAction}>
+      <FormPendingSync label={status === "APPROVED" ? "Approving deposit" : "Rejecting deposit"} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
       <input type="hidden" name="return_to" value={returnTo} />

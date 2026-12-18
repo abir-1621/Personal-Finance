@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
-import { WhatsAppReminder } from "@/components/whatsapp-reminder";
+import { WhatsAppReminder, type ExtraRemainingItem, type MonthRemainingGroup } from "@/components/whatsapp-reminder";
 import {
   approvedTotal,
   getSettings,
@@ -24,8 +24,20 @@ export default async function DashboardPage() {
   const [settings, deposits] = await Promise.all([getSettings(supabase), listDeposits(supabase)]);
 
   if (profile.role === "ADMIN") {
-    const members = await listMembers(supabase);
-    return <AdminDashboard profile={profile} members={members} deposits={deposits} currency={settings.currency} sharePrice={settings.share_price} />;
+    const [members, awaitingIncreases] = await Promise.all([
+      listMembers(supabase),
+      listShareIncreases(supabase, { status: "AWAITING_DEPOSIT" })
+    ]);
+    return (
+      <AdminDashboard
+        profile={profile}
+        members={members}
+        deposits={deposits}
+        awaitingIncreases={awaitingIncreases}
+        currency={settings.currency}
+        sharePrice={settings.share_price}
+      />
+    );
   }
 
   const awaitingIncreases = await listShareIncreases(supabase, {
@@ -147,12 +159,14 @@ function MemberDashboard({
 function AdminDashboard({
   members,
   deposits,
+  awaitingIncreases,
   currency,
   sharePrice
 }: {
   profile: Profile;
   members: Profile[];
   deposits: Deposit[];
+  awaitingIncreases: ShareIncrease[];
   currency: string;
   sharePrice: number;
 }) {
@@ -163,18 +177,64 @@ function AdminDashboard({
   const totalSavings = approvedTotal(deposits);
   const monthlyExpected = expectedMembers.reduce((total, member) => total + member.assigned_shares * sharePrice, 0);
   const currentMonthDeposits = deposits.filter((deposit) => deposit.deposit_month === currentMonth);
-  const currentMonthMonthlyDeposits = currentMonthDeposits.filter((deposit) => deposit.deposit_type === "MONTHLY");
   const collectedThisMonth = approvedTotal(currentMonthDeposits);
   const pendingDeposits = deposits.filter((deposit) => deposit.status === "PENDING");
   const pendingAmount = pendingTotal(deposits);
   const memberNames = new Map(members.map((member) => [member.id, member.full_name]));
-  const submittedThisMonthMemberIds = new Set(currentMonthMonthlyDeposits.map((deposit) => deposit.member_id));
-  const remainingMembers = expectedMembers.filter((member) => !submittedThisMonthMemberIds.has(member.id));
-  const remainingReminderMembers = remainingMembers.map((member) => ({
-    name: member.full_name,
-    amount: formatCurrency(member.assigned_shares * sharePrice, currency)
-  }));
   const currentMonthLabel = formatMonth(currentMonth);
+
+  const monthlyDeposits = deposits.filter((deposit) => deposit.deposit_type === "MONTHLY");
+  const monthSet = new Set<string>([currentMonth, ...monthlyDeposits.map((deposit) => deposit.deposit_month)]);
+  const sortedMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+
+  const monthRemainingGroups: MonthRemainingGroup[] = [];
+  const remainingRows: Array<{ month: string; monthLabel: string; member: Profile }> = [];
+
+  for (const month of sortedMonths) {
+    const submittedOrPendingIds = new Set(
+      monthlyDeposits
+        .filter(
+          (deposit) =>
+            deposit.deposit_month === month &&
+            (deposit.status === "APPROVED" || deposit.status === "PENDING")
+        )
+        .map((deposit) => deposit.member_id)
+    );
+    const missingForMonth = expectedMembers.filter((member) => !submittedOrPendingIds.has(member.id));
+
+    if (missingForMonth.length) {
+      const monthLabel = formatMonth(month);
+      monthRemainingGroups.push({
+        month,
+        monthLabel,
+        members: missingForMonth.map((member) => ({
+          name: member.full_name,
+          amount: formatCurrency(member.assigned_shares * sharePrice, currency)
+        }))
+      });
+      missingForMonth.forEach((member) => {
+        remainingRows.push({ month, monthLabel, member });
+      });
+    }
+  }
+
+  const submittedExtraIncreaseIds = new Set(
+    deposits
+      .filter(
+        (deposit) =>
+          deposit.share_increase_id &&
+          (deposit.status === "APPROVED" || deposit.status === "PENDING")
+      )
+      .map((deposit) => deposit.share_increase_id as string)
+  );
+  const extraRemaining: ExtraRemainingItem[] = awaitingIncreases
+    .filter((item) => !submittedExtraIncreaseIds.has(item.id))
+    .map((item) => ({
+      name: memberNames.get(item.member_id) ?? "Member",
+      addedShares: item.added_shares,
+      amount: formatCurrency(item.required_amount, currency)
+    }));
+
   const summaries = recentMonths(6).map((month) => ({
     month,
     collected: approvedTotal(deposits.filter((deposit) => deposit.deposit_month === month)),
@@ -201,17 +261,15 @@ function AdminDashboard({
         <section>
           <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-slate-950">Remaining this month</h2>
-            <Link href={`/admin/deposits?month=${currentMonth}`} className="text-sm font-semibold text-teal-700 hover:text-teal-900">
-              View month
-            </Link>
+            <h2 className="text-lg font-semibold text-slate-950">Remaining deposits (month-wise)</h2>
+            <p className="text-xs text-slate-500">Excludes approved and pending submissions.</p>
           </div>
-          <WhatsAppReminder members={remainingReminderMembers} monthLabel={currentMonthLabel} />
+          <WhatsAppReminder monthGroups={monthRemainingGroups} extraRemaining={extraRemaining} />
         </div>
-        {remainingMembers.length ? (
-          <RemainingMembersTable members={remainingMembers} currency={currency} sharePrice={sharePrice} />
+        {remainingRows.length ? (
+          <RemainingMembersTable rows={remainingRows} currency={currency} sharePrice={sharePrice} />
         ) : (
-          <EmptyState icon={CalendarCheck} title="All expected members submitted" description="Every active member with assigned shares has a deposit record for this month." />
+          <EmptyState icon={CalendarCheck} title="All expected members submitted" description="Every active member with assigned shares has an approved or pending deposit for all recorded months." />
         )}
         </section>
         <section>
@@ -219,7 +277,8 @@ function AdminDashboard({
           <GroupStatusTable
             pendingDepositCount={pendingDeposits.length}
             pendingAmount={pendingAmount}
-            remainingCount={remainingMembers.length}
+            remainingCount={remainingRows.length}
+            remainingMonthCount={monthRemainingGroups.length}
             activeMemberCount={activeMembers.length}
             totalMemberCount={members.length}
             totalActiveShares={totalActiveShares}
@@ -297,6 +356,7 @@ function GroupStatusTable({
   pendingDepositCount,
   pendingAmount,
   remainingCount,
+  remainingMonthCount,
   activeMemberCount,
   totalMemberCount,
   totalActiveShares,
@@ -306,6 +366,7 @@ function GroupStatusTable({
   pendingDepositCount: number;
   pendingAmount: number;
   remainingCount: number;
+  remainingMonthCount: number;
   activeMemberCount: number;
   totalMemberCount: number;
   totalActiveShares: number;
@@ -321,7 +382,10 @@ function GroupStatusTable({
     {
       label: "Remaining submissions",
       value: String(remainingCount),
-      detail: currentMonthLabel
+      detail:
+        remainingMonthCount > 0
+          ? `Across ${remainingMonthCount} month${remainingMonthCount === 1 ? "" : "s"}`
+          : currentMonthLabel
     },
     {
       label: "Active members",
@@ -360,11 +424,11 @@ function GroupStatusTable({
 }
 
 function RemainingMembersTable({
-  members,
+  rows,
   currency,
   sharePrice
 }: {
-  members: Profile[];
+  rows: Array<{ month: string; monthLabel: string; member: Profile }>;
   currency: string;
   sharePrice: number;
 }) {
@@ -373,6 +437,7 @@ function RemainingMembersTable({
       <table className="min-w-full divide-y divide-slate-200 text-sm">
         <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-normal text-slate-500">
           <tr>
+            <th className="px-4 py-3">Month</th>
             <th className="px-4 py-3">Member</th>
             <th className="px-4 py-3">Email</th>
             <th className="px-4 py-3">Shares</th>
@@ -380,8 +445,9 @@ function RemainingMembersTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {members.map((member) => (
-            <tr key={member.id}>
+          {rows.map(({ month, monthLabel, member }) => (
+            <tr key={`${month}-${member.id}`}>
+              <td className="whitespace-nowrap px-4 py-3 font-medium text-teal-800">{monthLabel}</td>
               <td className="px-4 py-3 font-medium text-slate-900">{member.full_name}</td>
               <td className="px-4 py-3 text-slate-600">{member.email}</td>
               <td className="px-4 py-3 text-slate-600">{member.assigned_shares}</td>

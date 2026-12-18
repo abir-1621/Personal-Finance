@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
+import { FormPendingSync } from "@/components/action-loading-provider";
 import { cn } from "@/lib/utils";
 
 type SubmitButtonProps = {
@@ -22,9 +23,12 @@ export function SubmitButton({
     variant === "danger" ? "btn-danger" : variant === "secondary" ? "btn-secondary" : "btn-primary";
 
   return (
-    <button type="submit" className={cn(variantClass, className)} disabled={pending}>
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-      {pending ? pendingLabel : children}
-    </button>
+    <>
+      <FormPendingSync label={pendingLabel} />
+      <button type="submit" className={cn(variantClass, className)} disabled={pending}>
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+        {pending ? pendingLabel : children}
+      </button>
+    </>
   );
 }

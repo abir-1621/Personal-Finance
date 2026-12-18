@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogOut, Menu, UserCircle } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
+import { FormPendingSync } from "@/components/action-loading-provider";
 import { LogoMark } from "@/components/brand-logo";
 import type { Profile } from "@/lib/types";
 
@@ -31,6 +32,7 @@ export function Navbar({ profile }: NavbarProps) {
             </div>
           </div>
           <form action={logoutAction}>
+            <FormPendingSync label="Signing out" />
             <button type="submit" className="btn-secondary px-3" title="Sign out" aria-label="Sign out">
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </button>
